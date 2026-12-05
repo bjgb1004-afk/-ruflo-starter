@@ -36,11 +36,27 @@ function getPrizeAmount(
   return FIXED_PRIZE_AMOUNT[rank];
 }
 
+// 앱이 만들어 둔 안드로이드 알림 채널(src/features/mylotto/pushSubscription.ts).
+// 이걸 지정해야 OS 알림 설정에서 "당첨 결과 알림"만 따로 끄는 게 동작한다 - 안 지정하면
+// 기본 채널로 가서 그 스위치가 아무 일도 안 했다.
+//
+// **없는 채널을 지정한 푸시는 폰에 아예 안 뜬다**(Expo Push의 명시된 동작). 채널이 반드시
+// 있다는 근거: 이 표의 줄은 앱이 구독을 등록할 때만 생기고, 등록은 채널을 만든 직후에
+// 일어난다(pushSubscription.ts, 2026-08-15부터). 줄은 통보 후 또는 14일 뒤 지워지니 여기
+// 남은 토큰은 전부 그 코드가 등록한 것이다. 앱을 지웠다 깐 폰까지 덮으려고 2026-12-05부터
+// 앱이 열릴 때도 채널을 보장한다(app/_layout.tsx).
+const RESULT_CHANNEL_ID = "draw-result";
+
 interface ExpoPushMessage {
   to: string;
   sound: "default";
   title: string;
   body: string;
+  channelId: string;
+  // 눌렀을 때 갈 곳을 앱이 이 type으로 고른다(src/features/notifications/notificationRoute.ts).
+  // 전에는 data가 없어서 앱이 "data 없음 = 서버 푸시"로 추측했다. 회차 번호는 넣지 않는다 -
+  // 회차별로 보낼 화면이 없어 쓰는 데가 없다. 생기면 그때 양쪽에 한 줄씩 더하면 된다.
+  data: { type: "draw-result" };
 }
 
 async function sendExpoPush(messages: ExpoPushMessage[]): Promise<void> {
@@ -140,7 +156,14 @@ async function main() {
     // message가 null이면 보낼 내용이 없다(안 산 번호의 낙첨). 그래도 통보 완료로 찍어
     // 아래 정리 로직이 번호를 서버에서 지우게 한다.
     if (message) {
-      messages.push({ to: first.push_token, sound: "default", title: message.title, body: message.body });
+      messages.push({
+        to: first.push_token,
+        sound: "default",
+        title: message.title,
+        body: message.body,
+        channelId: RESULT_CHANNEL_ID,
+        data: { type: "draw-result" },
+      });
     }
     notifiedIds.push(...group.map((sub) => sub.id));
   }

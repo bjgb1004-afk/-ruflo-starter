@@ -10,7 +10,14 @@ import type { GameType } from "@/features/qr/parseLottoQr";
 
 const RESULT_CHANNEL_ID = "draw-result";
 
-async function ensureResultChannel() {
+/**
+ * 결과 푸시가 뜰 안드로이드 채널을 만든다. **없는 채널을 지정한 푸시는 화면에 아예 안 뜬다**
+ * (Expo Push의 명시된 동작) - 2026-12-05부터 서버가 `channelId: "draw-result"`를 달고
+ * 보내므로, 등록할 때만 만들지 말고 앱이 열릴 때마다 한 번 보장한다(`app/_layout.tsx`).
+ * 앱을 지웠다 깔아 채널만 사라진 폰이 그 사이 발송분을 놓치는 걸 막는다. 같은 id로 여러 번
+ * 불러도 덮어쓰기라 쌓이지 않고, 알림 권한이 없어도 채널 생성 자체는 된다.
+ */
+export async function ensureResultChannel() {
   if (Platform.OS !== "android") return;
   await Notifications.setNotificationChannelAsync(RESULT_CHANNEL_ID, {
     name: "당첨 결과 알림",

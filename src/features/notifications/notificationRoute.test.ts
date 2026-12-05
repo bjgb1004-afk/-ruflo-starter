@@ -11,12 +11,19 @@ describe("notificationRoute", () => {
     expect(notificationRoute({ type: "ranking-weekly" })).toBe("/ranking");
   });
 
-  // 서버 푸시(sendMylottoNotifications.ts)는 {to,sound,title,body}만 보내 data가 없다.
-  // 그래도 눌렀을 때 갈 곳이 있어야 한다 - 내 번호 결과니까 보관함이다.
-  it("data가 없는 서버 결과 푸시는 보관함으로 간다", () => {
+  // 서버 푸시(sendMylottoNotifications.ts)는 예전에 {to,sound,title,body}만 보내 data가
+  // 없었다. 그 발송분이 아직 폰에 남아 있을 수 있어 기본값을 유지한다 - 내 번호 결과니까
+  // 보관함이다.
+  it("data가 없는 옛 서버 결과 푸시도 보관함으로 간다", () => {
     expect(notificationRoute(undefined)).toBe("/mylotto");
     expect(notificationRoute(null)).toBe("/mylotto");
     expect(notificationRoute({})).toBe("/mylotto");
+  });
+
+  // 2026-12-05부터 서버가 type을 달고 보낸다. 이 줄이 매핑에서 빠지면 "모르는 type"이
+  // 되어 눌러도 아무 데도 안 간다 - data 없는 쪽과 결과가 같아야 한다.
+  it("type을 단 서버 결과 푸시도 같은 곳으로 간다", () => {
+    expect(notificationRoute({ type: "draw-result", drawNo: 1253 })).toBe("/mylotto");
   });
 
   it("명당 도착 알림은 그 판매점 상세로 간다", () => {

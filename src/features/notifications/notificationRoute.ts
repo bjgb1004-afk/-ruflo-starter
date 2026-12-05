@@ -15,6 +15,11 @@ const BY_TYPE: Record<string, string> = {
   "draw-reminder-weekly": "/",
   // 당첨 알림은 "어느 장이 됐는지"를 봐야 하므로 보관함 전체 목록으로.
   "win-alert": "/mylotto",
+  // 서버 결과 푸시(sendMylottoNotifications.ts). 아래 FALLBACK과 같은 곳이지만, 서버가
+  // type을 달기 시작하면 FALLBACK 경로를 안 타므로 이름을 여기 적어둬야 한다 - 없으면
+  // "모르는 type"이 되어 아무 데도 안 간다. data가 없는 옛 발송분은 계속 FALLBACK으로
+  // 같은 곳에 가므로, 두 형태가 섞여 있어도 동작이 같다.
+  "draw-result": "/mylotto",
   "spitto-weekly": "/more/spitto",
   "ranking-weekly": "/ranking",
 };

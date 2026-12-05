@@ -23,6 +23,7 @@ import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/features/auth/useAuth";
 import { useFavoritesCloudSync } from "@/features/favorites/useFavoritesCloudSync";
 import { cleanupLegacyDrawReminders, scheduleWeeklyDrawReminder } from "@/features/mylotto/drawReminders";
+import { ensureResultChannel } from "@/features/mylotto/pushSubscription";
 import { useNotificationRouting } from "@/features/notifications/useNotificationRouting";
 import { upcomingDrawNo } from "@/features/generator/geniusGenerator";
 import { scheduleSpittoWeeklyReminder } from "@/features/spitto/weeklyReminder";
@@ -112,6 +113,10 @@ export default function RootLayout() {
     // "다음 추첨 회차에 다시 왔는가"를 보려면 회차를 따로 심어야 한다.
     logEvent("session_draw", { draw_no: upcomingDrawNo() });
     cleanupLegacyDrawReminders().catch((err) => reportError(err, "cleanup-legacy-reminders"));
+    // 서버 결과 푸시가 뜰 채널을 미리 보장한다. 서버가 channelId를 달고 보내는데 그 채널이
+    // 폰에 없으면 알림이 화면에 아예 안 뜬다(Expo Push 동작) - 앱을 지웠다 깐 폰이 그 사이
+    // 발송분을 놓치는 걸 막는다. 안드로이드가 아니면 아무 일도 안 한다.
+    ensureResultChannel().catch((err) => reportError(err, "result-channel"));
     // 주간 추첨 알림은 반복 예약이라 한 번만 걸면 되지만, 껍데기를 갈아끼우거나 OS가
     // 예약을 날린 뒤를 대비해 켜져 있으면 다시 건다. identifier가 고정이라 안 쌓인다.
     // 켠 적 없는 사람에게는(기본 false) 아무 일도 안 한다.
