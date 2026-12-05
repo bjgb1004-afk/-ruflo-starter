@@ -10,9 +10,12 @@ import {
   KeyboardAvoidingView,
   Platform,
   Switch,
+  AppState,
+  Linking,
 } from "react-native";
 import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
+import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useAuth } from "@/features/auth/useAuth";
@@ -20,7 +23,11 @@ import { openUpdatePopup } from "@/features/notices/useUpdatePopup";
 import { openPlayStore } from "@/features/appUpdate/updateGate";
 import { GeofenceToggle } from "@/features/geofencing/GeofenceToggle";
 import { GEOFENCE_DEBUG_LOG_KEY } from "@/features/geofencing/geofenceTask";
-import { cancelAllDrawReminders } from "@/features/mylotto/drawReminders";
+import {
+  cancelAllDrawReminders,
+  cancelWeeklyDrawReminder,
+  scheduleWeeklyDrawReminder,
+} from "@/features/mylotto/drawReminders";
 import { unsubscribeResultPush } from "@/features/mylotto/pushSubscription";
 import { useScanSettings } from "@/features/mylotto/useScanSettings";
 import { useNotificationSettings } from "@/features/notifications/useNotificationSettings";
@@ -28,6 +35,7 @@ import { cancelSpittoWeeklyReminder } from "@/features/spitto/weeklyReminder";
 import { cancelRankingWeeklyReminder } from "@/features/stores/rankingWeeklyReminder";
 import { ADMIN_EMAILS, PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from "@/constants/config";
 import { colors } from "@/constants/theme";
+import { logEvent } from "@/lib/analytics";
 import { useResponsive, getResponsiveSpacing, getResponsiveFontSize } from "@/utils/responsive";
 
 const SECRET_TAP_COUNT = 5;
@@ -49,6 +57,52 @@ export default function SettingsScreen() {
   const setRankingWeekly = useNotificationSettings((s) => s.setRankingWeekly);
   const drawAlerts = useNotificationSettings((s) => s.drawAlerts);
   const setDrawAlerts = useNotificationSettings((s) => s.setDrawAlerts);
+  const weeklyDrawReminder = useNotificationSettings((s) => s.weeklyDrawReminder);
+  const setWeeklyDrawReminder = useNotificationSettings((s) => s.setWeeklyDrawReminder);
+  const setShowPermissionCard = useNotificationSettings((s) => s.setShowPermissionCard);
+
+  // OS 알림 권한이 없으면 아래 스위치를 아무리 켜도 한 통도 안 간다 - 전에는 그 사실이
+  // 이 화면 어디에도 없어서 "켜 놨는데 안 와요"가 됐다.
+  const [osGranted, setOsGranted] = useState<boolean | null>(null);
+  const refreshPermission = useCallback(() => {
+    Notifications.getPermissionsAsync()
+      .then(({ granted }) => setOsGranted(granted))
+      .catch(() => setOsGranted(null));
+  }, []);
+  useEffect(refreshPermission, [refreshPermission]);
+  // 시스템 설정에서 켜고 돌아오는 경로가 있어 포그라운드 복귀 때 다시 읽는다.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "active") refreshPermission();
+    });
+    return () => sub.remove();
+  }, [refreshPermission]);
+
+  const requestOsPermission = useCallback(async () => {
+    const { status } = await Notifications.requestPermissionsAsync();
+    const ok = status === "granted";
+    logEvent("notification_permission", { result: ok ? "granted" : "denied", source: "settings" });
+    setOsGranted(ok);
+    if (ok) {
+      // 허용했으면 홈 카드는 더 띄울 이유가 없다.
+      setShowPermissionCard(false);
+      scheduleWeeklyDrawReminder().catch(() => {});
+    } else {
+      // 안드로이드는 두 번 거절당하면 앱에서 다시 못 묻는다 - 그때는 OS 설정이 유일한 길이다.
+      Linking.openSettings().catch(() => {});
+    }
+  }, [setShowPermissionCard]);
+
+  // 끌 때 예약을 같이 걷어내야 "껐는데 또 온다"가 안 생긴다. 주간 알림은 반복 예약이라
+  // 특히 그렇다 - 안 지우면 영원히 운다.
+  const handleToggleWeeklyDrawReminder = useCallback(
+    (v: boolean) => {
+      setWeeklyDrawReminder(v);
+      if (v) scheduleWeeklyDrawReminder().catch(() => {});
+      else cancelWeeklyDrawReminder();
+    },
+    [setWeeklyDrawReminder],
+  );
 
   const handleToggleSpittoWeekly = useCallback(
     (v: boolean) => {
@@ -195,6 +249,19 @@ export default function SettingsScreen() {
         <Text style={[styles.sectionTitle, { fontSize: getResponsiveFontSize(13, breakpoint) }]}>
           알림
         </Text>
+        {/* 아래 스위치들은 OS 권한이 없으면 전부 무용지물이다 - 그 사실을 맨 위에
+            한 줄로 알리고, 누르면 그 자리에서 권한을 묻는다(이미 두 번 거절한 기기는
+            OS 설정으로 보낸다). 권한이 있으면 아무것도 안 뜬다. */}
+        {osGranted === false && (
+          <Pressable style={styles.permissionBanner} onPress={requestOsPermission}>
+            <Text style={[styles.permissionTitle, { fontSize: getResponsiveFontSize(13, breakpoint) }]}>
+              알림이 꺼져 있어요
+            </Text>
+            <Text style={[styles.permissionBody, { fontSize: getResponsiveFontSize(12, breakpoint) }]}>
+              휴대폰 설정에서 이 앱의 알림이 꺼져 있어 아래를 켜도 알림이 가지 않아요. 눌러서 켜기
+            </Text>
+          </Pressable>
+        )}
         <GeofenceToggle />
         {geofenceDebugLog && (
           <Text style={[styles.debugText, { fontSize: getResponsiveFontSize(10, breakpoint) }]}>
@@ -216,6 +283,20 @@ export default function SettingsScreen() {
             </Text>
           </View>
           <Switch value={drawAlerts} onValueChange={handleToggleDrawAlerts} />
+        </View>
+        {/* 위 스위치는 "보관함에 저장한 내 번호" 알림이라 번호가 없으면 아무것도 안 온다.
+            이건 번호가 없어도 매주 오는 알림이라 따로 둔다 - 한 스위치로 묶으면 둘 중
+            하나만 원하는 사람이 둘 다 꺼야 한다. */}
+        <View style={styles.toggleRow}>
+          <View style={styles.toggleTextGroup}>
+            <Text style={[styles.toggleTitle, { fontSize: getResponsiveFontSize(14, breakpoint) }]}>
+              매주 추첨일 알림
+            </Text>
+            <Text style={[styles.toggleSubtitle, { fontSize: getResponsiveFontSize(12, breakpoint) }]}>
+              저장한 번호가 없어도 매주 토요일 추첨 시각에 알려드려요
+            </Text>
+          </View>
+          <Switch value={weeklyDrawReminder} onValueChange={handleToggleWeeklyDrawReminder} />
         </View>
         <View style={styles.toggleRow}>
           <View style={styles.toggleTextGroup}>
@@ -388,6 +469,17 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     gap: 12,
   },
+  permissionBanner: {
+    gap: 3,
+    padding: 12,
+    marginBottom: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    backgroundColor: colors.surface,
+  },
+  permissionTitle: { fontWeight: "800", color: colors.textPrimary },
+  permissionBody: { color: colors.textSecondary, lineHeight: 17 },
   toggleTextGroup: { flex: 1, gap: 2 },
   toggleTitle: { fontWeight: "700", color: "#000" },
   toggleSubtitle: { color: "#666" },

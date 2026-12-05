@@ -8,6 +8,10 @@ import { getDrawsForBacktest } from "@/features/backtest/api/backtestDrawsApi";
 import { replay, hitDescription, RANK_LABEL, type ReplayHit, type ReplayResult } from "@/features/backtest/replay";
 import { upcomingDrawNo } from "@/features/generator/geniusGenerator";
 import { useMyLottoTickets } from "@/features/mylotto/useMyLottoTickets";
+import { scheduleDrawReminder } from "@/features/mylotto/drawReminders";
+import { registerResultPushSubscription } from "@/features/mylotto/pushSubscription";
+import { reportError } from "@/lib/errorLog";
+import { logEvent } from "@/lib/analytics";
 
 const won = (amount: number) => `${amount.toLocaleString()}원`;
 import { colors, spacing, radius, cardShadow, numericFont } from "@/constants/theme";
@@ -62,14 +66,28 @@ export default function ReplayScreen() {
     const { rounds } = SPANS[spanIndex];
     const slice = Number.isFinite(rounds) ? draws.slice(Math.max(0, draws.length - rounds)) : draws;
     setResult(replay(selected, slice));
+    logEvent("backtest_run", { span: SPANS[spanIndex].label });
   }, [draws, complete, selected, spanIndex]);
 
   const save = useCallback(() => {
-    const added = addTickets([{ drawNo, numbers: selected, purchaseType: null, purchased: false }]);
+    const added = addTickets([{ drawNo, numbers: selected, purchaseType: null, purchased: false }], "replay");
+    // 저장만 하고 알림을 안 걸던 자리였다 - 아래 알럿은 "추첨 후 알려드려요"라고 말하는데
+    // 실제로는 앱을 열어야만 대조가 돌아(useAutoCheckTickets) 한 통도 안 갔다.
+    // 스캔 경로와 같은 두 가지를 건다: 추첨 시각 로컬 알림 + 추첨 후 결과 푸시.
+    if (added.length > 0) {
+      scheduleDrawReminder(drawNo).catch((err) => reportError(err, "replay-reminder"));
+      // 산 번호가 아니므로 purchased=false - 서버가 이 값으로 문구를 가른다
+      // (안 산 번호에 당첨을 축하하지 않는다).
+      registerResultPushSubscription(
+        drawNo,
+        added.map((numbers) => ({ numbers, type: null })),
+        false,
+      );
+    }
     Alert.alert(
       added.length > 0 ? "보관함에 저장했어요" : "이미 보관함에 있어요",
       added.length > 0
-        ? `${drawNo}회로 넣었어요. 추첨 후 자동으로 확인해 드려요.`
+        ? `${drawNo}회로 넣었어요. 추첨 후 결과를 알림으로 알려드려요.`
         : `${drawNo}회에 같은 번호가 이미 저장돼 있어요.`,
     );
   }, [addTickets, drawNo, selected]);

@@ -30,3 +30,24 @@ export function logAppOpen() {
   if (!fb) return;
   fb.logAppOpen(fb.getAnalytics()).catch(() => {});
 }
+
+/**
+ * 직접 정한 이름의 이벤트 하나. 표준 이벤트(app_open 등)에 우리 쪽 파라미터를 얹는 건
+ * 안 된다 - Firebase 표준 보고서가 정해진 파라미터만 읽어서, 회차 같은 값은 이렇게
+ * 따로 심어야 보인다.
+ *
+ * 이름은 소문자·밑줄만 쓴다(Firebase 규칙). 로또 번호나 기기 식별자는 넣지 않는다 -
+ * 무엇을 몇 번 했는지만 센다(recordGeneratedTickets.ts와 같은 경계).
+ */
+export function logEvent(name: string, params?: Record<string, string | number>) {
+  const fb = loadAnalytics();
+  if (!fb) return;
+  // 커스텀 이벤트 오버로드는 Promise가 아니라 void를 돌려준다(표준 이벤트용
+  // logScreenView/logAppOpen과 다른 점) - .catch를 걸 수 없어 try로 감싼다.
+  // 집계가 실패해도 화면은 멀쩡해야 한다.
+  try {
+    fb.logEvent(fb.getAnalytics(), name, params);
+  } catch {
+    /* 집계 실패는 조용히 넘긴다 */
+  }
+}

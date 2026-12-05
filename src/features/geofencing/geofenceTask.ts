@@ -78,5 +78,5 @@ TaskManager.defineTask(GEOFENCE_TASK_NAME, async ({ data, error }) => {
   if (!info) return;
 
   await setLastNotifiedAt(region.identifier, now);
-  await sendStoreArrivalNotification(info.name, info.rank);
+  await sendStoreArrivalNotification(region.identifier, info.name, info.rank);
 });

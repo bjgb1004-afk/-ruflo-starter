@@ -15,14 +15,16 @@ import {
   SpaceGrotesk_700Bold,
 } from "@expo-google-fonts/space-grotesk";
 import { initSentry } from "@/lib/sentry";
-import { logAppOpen, logScreenView } from "@/lib/analytics";
+import { logAppOpen, logEvent, logScreenView } from "@/lib/analytics";
 import { checkForNativeUpdate } from "@/lib/inAppUpdate";
 import { recordLaunch } from "@/lib/storeReview";
 import { reportError } from "@/lib/errorLog";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/features/auth/useAuth";
 import { useFavoritesCloudSync } from "@/features/favorites/useFavoritesCloudSync";
-import { cleanupLegacyDrawReminders } from "@/features/mylotto/drawReminders";
+import { cleanupLegacyDrawReminders, scheduleWeeklyDrawReminder } from "@/features/mylotto/drawReminders";
+import { useNotificationRouting } from "@/features/notifications/useNotificationRouting";
+import { upcomingDrawNo } from "@/features/generator/geniusGenerator";
 import { scheduleSpittoWeeklyReminder } from "@/features/spitto/weeklyReminder";
 import { scheduleRankingWeeklyReminder } from "@/features/stores/rankingWeeklyReminder";
 import { AdBanner } from "@/features/ads/AdBanner";
@@ -92,6 +94,9 @@ export default function RootLayout() {
   // 결과가 있어도 전체 목록 화면을 한 번 열기 전까지 계속 "추첨 전"으로 보였다. 화면이
   // 아니라 앱 단위의 관심사이므로 루트에서 한 번만 돌린다.
   useAutoCheckTickets();
+  // 알림을 눌러서 들어왔으면 그 알림이 가리키는 화면으로 보낸다. 2026-12 전까지는
+  // 이 처리가 없어서 어떤 알림을 눌러도 마지막 화면이 그대로 열릴 뿐이었다.
+  useNotificationRouting();
 
   const [fontsLoaded] = useFonts({
     SpaceGrotesk_400Regular,
@@ -103,7 +108,14 @@ export default function RootLayout() {
     initSentry();
     initAuth();
     logAppOpen();
+    // 표준 app_open에는 우리 쪽 값을 못 얹는다(표준 보고서가 정해진 파라미터만 읽는다) -
+    // "다음 추첨 회차에 다시 왔는가"를 보려면 회차를 따로 심어야 한다.
+    logEvent("session_draw", { draw_no: upcomingDrawNo() });
     cleanupLegacyDrawReminders().catch((err) => reportError(err, "cleanup-legacy-reminders"));
+    // 주간 추첨 알림은 반복 예약이라 한 번만 걸면 되지만, 껍데기를 갈아끼우거나 OS가
+    // 예약을 날린 뒤를 대비해 켜져 있으면 다시 건다. identifier가 고정이라 안 쌓인다.
+    // 켠 적 없는 사람에게는(기본 false) 아무 일도 안 한다.
+    scheduleWeeklyDrawReminder().catch((err) => reportError(err, "weekly-draw-reminder"));
     // 다음 금요일 스피또 알림을 그때의 최신 숫자로 다시 예약한다. identifier가 고정이라
     // 여러 번 열어도 쌓이지 않는다. 알림 권한이 없으면 아무것도 안 하고 조용히 끝난다.
     scheduleSpittoWeeklyReminder().catch((err) => reportError(err, "spitto-weekly-reminder"));

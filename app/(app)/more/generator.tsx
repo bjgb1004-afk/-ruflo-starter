@@ -20,6 +20,9 @@ import { needsAdForDraw, requestDraw, type DrawPermission } from "@/features/gen
 import { useDrawCredits } from "@/features/generator/useDrawCredits";
 import { BAND_SOURCE, mathSource, recordGeneratedTickets } from "@/features/generator/recordGeneratedTickets";
 import { registerResultPushSubscription } from "@/features/mylotto/pushSubscription";
+import { scheduleDrawReminder } from "@/features/mylotto/drawReminders";
+import { reportError } from "@/lib/errorLog";
+import { logEvent } from "@/lib/analytics";
 import { getLiveGeneratedStats } from "@/features/generator/api/liveGeneratedApi";
 import { Scoreboard } from "@/features/generator/components/Scoreboard";
 import { MATH_CHIPS, sourceLabel } from "@/features/generator/sourceLabel";
@@ -167,6 +170,7 @@ function BandSection({ drawNo, breakpoint }: { drawNo: number; breakpoint: "smal
     const freshGames = games.slice(recordedCountRef.current);
     recordedCountRef.current = games.length;
     recordGeneratedTickets(BAND_SOURCE, drawNo, freshGames.map((g) => g.numbers));
+    logEvent("number_generate", { source: BAND_SOURCE, game_count: freshGames.length });
   }, [games, drawNo]);
 
   const reroll = useCallback(async () => {
@@ -191,10 +195,16 @@ function BandSection({ drawNo, breakpoint }: { drawNo: number; breakpoint: "smal
   }, [games, drawNo]);
 
   const save = useCallback(() => {
-    const added = addTickets(games.map((g) => ({ drawNo, numbers: g.numbers, purchaseType: null, purchased: false })));
+    const added = addTickets(
+      games.map((g) => ({ drawNo, numbers: g.numbers, purchaseType: null, purchased: false })),
+      "generator-band",
+    );
     // 새로 들어간 것만 결과 푸시를 등록한다. 산 번호가 아니므로 purchased=false -
     // 서버가 이 값으로 문구를 가른다(안 산 번호에 당첨을 축하하지 않는다).
     if (added.length > 0) {
+      // 결과 푸시(추첨 후)만 걸고 추첨 당일 알림은 빠져 있었다 - 스캔 경로와 달라서
+      // 생성기로 저장한 사람은 "오늘 추첨일이에요"를 못 받았다.
+      scheduleDrawReminder(drawNo).catch((err) => reportError(err, "generator-reminder"));
       registerResultPushSubscription(
         drawNo,
         added.map((numbers) => ({ numbers, type: null })),
@@ -455,6 +465,7 @@ function RecipeAnalysis({
     const freshGames = games.slice(recordedCountRef.current);
     recordedCountRef.current = games.length;
     recordGeneratedTickets(mathSource(recipe.id), drawNo, freshGames);
+    logEvent("number_generate", { source: mathSource(recipe.id), game_count: freshGames.length });
   }, [games, drawNo, recipe.id]);
 
   // 파스칼의 계산 - 번호를 고르는 것과 상관없이 "그 조건을 만족하는 조합이 몇 개인가"다.
@@ -504,10 +515,15 @@ function RecipeAnalysis({
   }, [games, drawNo, analysis, method.title, recipe.candidateCount, compressed]);
 
   const save = useCallback(() => {
-    const added = addTickets(games.map((numbers) => ({ drawNo, numbers, purchaseType: null, purchased: false })));
+    const added = addTickets(
+      games.map((numbers) => ({ drawNo, numbers, purchaseType: null, purchased: false })),
+      "generator-math",
+    );
     // 새로 들어간 것만 결과 푸시를 등록한다. 산 번호가 아니므로 purchased=false -
     // 서버가 이 값으로 문구를 가른다(안 산 번호에 당첨을 축하하지 않는다).
     if (added.length > 0) {
+      // 결과 푸시(추첨 후)만 걸고 추첨 당일 알림은 빠져 있었다 - 위 띠 생성기와 같은 수정.
+      scheduleDrawReminder(drawNo).catch((err) => reportError(err, "generator-reminder"));
       registerResultPushSubscription(
         drawNo,
         added.map((numbers) => ({ numbers, type: null })),

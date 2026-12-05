@@ -5,7 +5,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NumberPicker } from "@/components/NumberPicker";
 import { LottoBall } from "@/components/LottoBall";
 import { useMyLottoTickets } from "@/features/mylotto/useMyLottoTickets";
+import { scheduleDrawReminder } from "@/features/mylotto/drawReminders";
+import { registerResultPushSubscription } from "@/features/mylotto/pushSubscription";
 import { upcomingDrawNo } from "@/features/generator/geniusGenerator";
+import { reportError } from "@/lib/errorLog";
 import { colors, spacing, radius, cardShadow } from "@/constants/theme";
 
 const PICK_COUNT = 6;
@@ -42,8 +45,23 @@ export default function TicketEntryScreen() {
   );
 
   const save = useCallback(() => {
-    addTickets([{ drawNo, numbers: selected, purchaseType: "수동", purchased: true }]);
-    Alert.alert("보관함에 저장했어요", `${drawNo}회 1게임을 넣었어요. 추첨 후 자동으로 확인해 드려요.`, [
+    const added = addTickets(
+      [{ drawNo, numbers: selected, purchaseType: "수동", purchased: true }],
+      "ticket-entry",
+    );
+    // 저장만 하고 알림을 안 걸던 자리였다 - 아래 알럿은 "추첨 후 확인해 드려요"라고
+    // 말하는데 실제로는 앱을 열어야만 대조가 돌아(useAutoCheckTickets) 한 통도 안 갔다.
+    // 스캔 경로와 같은 두 가지를 건다: 추첨 시각 로컬 알림 + 추첨 후 결과 푸시.
+    if (added.length > 0) {
+      scheduleDrawReminder(drawNo).catch((err) => reportError(err, "ticket-entry-reminder"));
+      // 직접 입력은 실제로 산 용지를 손으로 옮겨 적는 경로라 purchased=true다.
+      registerResultPushSubscription(
+        drawNo,
+        added.map((numbers) => ({ numbers, type: "수동" as const })),
+        true,
+      );
+    }
+    Alert.alert("보관함에 저장했어요", `${drawNo}회 1게임을 넣었어요. 추첨 후 결과를 알림으로 알려드려요.`, [
       { text: "계속 입력", onPress: () => setSelected([]) },
       { text: "보관함 열기", onPress: () => router.replace("/mylotto") },
     ]);

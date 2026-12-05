@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { getDrawByNo } from "@/features/draws/api/drawHistoryApi";
 import { computeWinRank, getPrizeAmount } from "@/features/qr/checkWinnings";
 import { reportError } from "@/lib/errorLog";
+import { logEvent } from "@/lib/analytics";
 import { notifyWins } from "./winNotification";
 import type { WinToNotify } from "./winNotificationText";
 import { isPurchased, useMyLottoTickets } from "./useMyLottoTickets";
@@ -29,6 +30,8 @@ export function useAutoCheckTickets() {
       // 당첨은 모아서 한 건의 알림으로 보낸다. 한 용지에서 여러 게임이 맞으면 알림이
       // 그만큼 쏟아져 오히려 안 읽힌다(추첨일 알림이 8개 동시 발송된 사고와 같은 종류).
       const wins: WinToNotify[] = [];
+      // 실제로 결과를 맞춰본 게임 수. 추첨 전이라 전부 건너뛴 실행과 가르려고 센다.
+      let checked = 0;
 
       for (const drawNo of uniqueDrawNos) {
         let draw;
@@ -62,6 +65,7 @@ export function useAutoCheckTickets() {
             draw.third_prize_amount_per_win,
           );
           markChecked(t.id, rank, prizeAmount);
+          checked += 1;
           if (rank !== null) wins.push({ drawNo, rank, prizeAmount, purchased: isPurchased(t) });
         }
       }
@@ -69,6 +73,10 @@ export function useAutoCheckTickets() {
       // 티켓은 checked=true로 바뀌어 다음 실행에서 걸러지므로, 같은 당첨으로 두 번
       // 알리는 일은 없다 - 별도의 "알림 보냈음" 표시가 필요하지 않다.
       await notifyWins(wins).catch((err) => reportError(err, "win-alert"));
+
+      // 대조가 실제로 일어난 실행만 센다 - 추첨 전이라 전부 건너뛴 실행까지 세면
+      // "결과 확인" 횟수가 그냥 앱을 켠 횟수가 되어버린다.
+      if (checked > 0) logEvent("result_check", { checked_count: checked, win_count: wins.length });
 
       isCheckingRef.current = false;
     })();

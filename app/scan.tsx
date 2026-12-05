@@ -7,6 +7,7 @@ import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import * as WebBrowser from "expo-web-browser";
 import { reportError } from "@/lib/errorLog";
+import { logEvent } from "@/lib/analytics";
 import { TicketNumberRow } from "@/components/TicketNumberRow";
 import { VaultDrawCard } from "@/features/mylotto/components/VaultDrawCard";
 import { LatestDrawBand } from "@/features/draws/components/LatestDrawBand";
@@ -161,6 +162,7 @@ export default function ScanScreen() {
 
   const saveResult = useCallback(
     (data: SaveableScan) => {
+      logEvent("ticket_scan_success", { status: data.status, game_count: data.games.length });
       if (data.status === "ok") {
         addTickets(
           data.games.map((g) =>
@@ -177,6 +179,7 @@ export default function ScanScreen() {
                   qrUrl: data.qrUrl,
                 },
           ),
+          "scan",
         );
         // 금액 집계가 아직 안 끝난 게임이 있으면(1~3등 파리뮤추얼 금액 null), 다음 보관함
         // 방문 때 재검사되긴 하지만 그새 앱을 안 열 수도 있으니 결과가 확정되면 푸시로도 알려준다.
@@ -197,6 +200,7 @@ export default function ScanScreen() {
             qrUrl: data.qrUrl,
             purchased: true,
           })),
+          "scan",
         );
         scheduleDrawReminder(data.drawNo).catch((err) => reportError(err, "mylotto-reminder"));
         registerResultPushSubscription(

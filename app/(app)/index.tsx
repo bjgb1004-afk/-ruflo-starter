@@ -9,6 +9,7 @@ import { VaultDrawCard } from "@/features/mylotto/components/VaultDrawCard";
 import { computeHomeResult, nextDrawLabel, type HomeResult } from "@/features/mylotto/homeResult";
 import { groupTicketsByDraw, type TicketGroup } from "@/features/mylotto/groupTickets";
 import { useMyLottoTickets } from "@/features/mylotto/useMyLottoTickets";
+import { NotificationPermissionCard } from "@/features/notifications/components/NotificationPermissionCard";
 import { colors, spacing, radius, cardShadow, numericFont } from "@/constants/theme";
 
 // 홈에 미리 보여줄 회차 수. 전부 펼치면 보관함 화면(/mylotto)과 같아져서 홈이 끝없이 길어진다.
@@ -178,9 +179,14 @@ export default function HomeScreen() {
         </View>
 
         {previewGroups.length === 0 ? (
-          <View style={styles.vaultEmpty}>
-            <Text style={styles.vaultEmptyText}>QR을 찍으면 여기에 쌓여요</Text>
-          </View>
+          // 용지가 없는 사람에게 다음 행동을 주는 자리. 카드는 알림 권한이 없을 때만
+          // 스스로 나타나고, 그 외에는 null을 돌려줘 아래 안내만 남는다.
+          <>
+            <NotificationPermissionCard />
+            <View style={styles.vaultEmpty}>
+              <Text style={styles.vaultEmptyText}>QR을 찍으면 여기에 쌓여요</Text>
+            </View>
+          </>
         ) : (
           previewGroups.map((group) => (
             <VaultDrawCard

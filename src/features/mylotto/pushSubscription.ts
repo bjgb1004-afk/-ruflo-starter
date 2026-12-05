@@ -4,6 +4,7 @@ import Constants from "expo-constants";
 import { Platform } from "react-native";
 import { supabase } from "@/lib/supabase";
 import { reportError } from "@/lib/errorLog";
+import { logEvent } from "@/lib/analytics";
 import { useNotificationSettings } from "@/features/notifications/useNotificationSettings";
 import type { GameType } from "@/features/qr/parseLottoQr";
 
@@ -67,6 +68,11 @@ export async function registerResultPushSubscription(
     if (status !== "granted") {
       const req = await Notifications.requestPermissionsAsync();
       status = req.status;
+      // 권한 창을 실제로 띄운 경우만 센다 - 이미 허용해 둔 사람까지 세면 허용률이 부푼다.
+      logEvent("notification_permission", {
+        result: status === "granted" ? "granted" : "denied",
+        source: "save",
+      });
     }
     if (status !== "granted") return; // 권한 거부 - 조용히 건너뜀(로컬 리마인더는 별도로 동작)
 

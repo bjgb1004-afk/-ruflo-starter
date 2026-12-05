@@ -18,9 +18,26 @@ interface NotificationSettingsState {
    * 알림이 와서 스위치가 고장 난 것처럼 보인다.
    */
   drawAlerts: boolean;
+  /**
+   * 보관함이 빈 홈에 "추첨 결과 알림 받기" 카드를 띄울지. 한 번 거절하면 false가 되고
+   * 다시는 OS 권한 창을 강제하지 않는다 - 되살리는 길은 앱 설정 한 곳뿐이다.
+   * 기본 true는 위 규칙 그대로다(아직 아무 선택도 안 한 사람에게 보여주는 게 기본).
+   */
+  showPermissionCard: boolean;
+  /**
+   * 보관함에 번호가 없어도 매주 추첨 시각에 울리는 알림. **여기만 기본 false다.**
+   *
+   * 위 "기본 true" 규칙은 *이미 받고 있던 알림이 업데이트만으로 조용히 멈추는 것*을
+   * 막으려는 것이다. 이건 전에 없던 새 알림이라 false가 아무것도 멈추지 않는다.
+   * 반대로 true로 두면 기존 사용자 전원에게 동의 없이 주 1회 알림이 새로 생긴다 -
+   * 그래서 카드나 설정에서 직접 켠 사람에게만 간다.
+   */
+  weeklyDrawReminder: boolean;
   setSpittoWeekly: (v: boolean) => void;
   setRankingWeekly: (v: boolean) => void;
   setDrawAlerts: (v: boolean) => void;
+  setShowPermissionCard: (v: boolean) => void;
+  setWeeklyDrawReminder: (v: boolean) => void;
 }
 
 export const useNotificationSettings = create<NotificationSettingsState>()(
@@ -29,9 +46,13 @@ export const useNotificationSettings = create<NotificationSettingsState>()(
       spittoWeekly: true,
       rankingWeekly: true,
       drawAlerts: true,
+      showPermissionCard: true,
+      weeklyDrawReminder: false,
       setSpittoWeekly: (v) => set({ spittoWeekly: v }),
       setRankingWeekly: (v) => set({ rankingWeekly: v }),
       setDrawAlerts: (v) => set({ drawAlerts: v }),
+      setShowPermissionCard: (v) => set({ showPermissionCard: v }),
+      setWeeklyDrawReminder: (v) => set({ weeklyDrawReminder: v }),
     }),
     {
       name: "notification-settings",

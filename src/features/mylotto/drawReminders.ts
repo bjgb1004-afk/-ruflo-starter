@@ -55,9 +55,78 @@ export async function scheduleDrawReminder(drawNo: number): Promise<void> {
   });
 }
 
+// ───────────────────────────────────────────────────────────────────────────
+// 번호 없이도 오는 주간 추첨 알림
+//
+// 위 scheduleDrawReminder는 "보관함에 저장한 회차"가 있어야 예약된다. 그래서 로또 용지가
+// 없는 사람(앱을 막 깐 사람 대부분)은 알림을 받을 길이 아예 없었다 - 권한을 받아놔도
+// 보낼 게 없는 상태다.
+//
+// 왜 DATE가 아니라 WEEKLY 반복인가: DATE는 한 번 울리고 끝이라 다음 주 것을 잡으려면
+// 앱을 다시 열어야 한다. 그런데 이 알림의 목적이 바로 앱을 열게 하는 것이라, 한 주만
+// 놓쳐도 영영 끊긴다(스피또·명당랭킹 주간알림이 "앱 열 때마다 재예약"을 쓰는 건 문구에
+// 최신 숫자를 박아야 해서다 - 이 알림은 "오늘이 추첨일"이라는 사실 자체가 내용이라
+// 숫자가 없어도 성립하므로 반복을 쓸 수 있다).
+//
+// data.type을 일부러 다르게 둔다. 같은 "draw-reminder"로 두면 cancelAllDrawReminders가
+// 이것까지 쓸어가 "저장한 번호 알림"과 "주간 추첨 알림"이 한 스위치에 묶여버린다 -
+// 유저 눈에 둘은 다른 알림이고 설정에도 따로 있다.
+const WEEKLY_REMINDER_ID = "draw-reminder-weekly";
+const DRAW_WEEKDAY = 7; // 1=일 … 7=토
+const DRAW_HOUR = 20;
+const DRAW_MINUTE = 45;
+
+/**
+ * 매주 토요일 추첨 시각 알림을 예약한다. 설정에서 직접 켠 사람에게만 간다.
+ * identifier가 고정이라 여러 번 불러도 쌓이지 않고 마지막 것이 덮어쓴다.
+ *
+ * 권한을 새로 요청하지 않는다 - 요청은 권한 카드와 보관함 저장 흐름이 맡는다.
+ *
+ * WEEKLY 트리거는 **기기 현지 시각**으로 운다. 거의 모든 사용자가 한국이라 20:45가
+ * 맞지만, 해외에 있으면 그쪽 20:45에 울린다. 회차 번호를 문구에 안 넣은 덕에 틀린 말이
+ * 되지는 않는다.
+ */
+export async function scheduleWeeklyDrawReminder(): Promise<void> {
+  if (!useNotificationSettings.getState().weeklyDrawReminder) return;
+
+  const { granted } = await Notifications.getPermissionsAsync();
+  if (!granted) return;
+
+  await ensureReminderChannel();
+  await Notifications.scheduleNotificationAsync({
+    identifier: WEEKLY_REMINDER_ID,
+    content: {
+      title: "🎟️ 오늘은 로또 추첨일이에요!",
+      // 회차 번호를 적지 않는다 - 반복 예약이라 예약한 순간의 숫자가 그대로 박혀서
+      // 다음 주부터 틀린 회차를 말하게 된다.
+      body: "잠시 뒤 당첨번호가 나와요. 결과를 확인해보세요.",
+      sound: true,
+      data: { type: "draw-reminder-weekly" },
+    },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
+      weekday: DRAW_WEEKDAY,
+      hour: DRAW_HOUR,
+      minute: DRAW_MINUTE,
+      // 안드로이드 알림채널은 trigger에 적는다. content에 적으면 예약 자체가 실패한다.
+      ...(Platform.OS === "android" ? { channelId: REMINDER_CHANNEL_ID } : {}),
+    },
+  });
+}
+
+/** 설정에서 주간 추첨 알림을 끌 때. 반복 예약이라 안 지우면 영원히 운다. */
+export async function cancelWeeklyDrawReminder(): Promise<void> {
+  await Notifications.cancelScheduledNotificationAsync(WEEKLY_REMINDER_ID).catch(() => {});
+}
+
+// ───────────────────────────────────────────────────────────────────────────
+
 /**
  * 예약해둔 추첨일 알림을 전부 취소한다. 설정에서 스위치를 끌 때 쓴다 - 앞으로 예약을
  * 안 하는 것만으로는 부족하다(이미 예약된 것이 추첨 시각에 그대로 울린다).
+ *
+ * 주간 추첨 알림(draw-reminder-weekly)은 여기서 안 지운다 - 별개 스위치이고
+ * cancelWeeklyDrawReminder가 따로 맡는다.
  *
  * identifier 규칙을 믿지 않고 data.type으로 고른다 - 옛 규칙으로 예약된 것도 같이
  * 지워야 하기 때문이다(아래 cleanupLegacyDrawReminders 참고).

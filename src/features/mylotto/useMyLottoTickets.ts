@@ -3,6 +3,7 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { GameType } from "@/features/qr/parseLottoQr";
 import type { WinRank } from "@/features/qr/checkWinnings";
+import { logEvent } from "@/lib/analytics";
 
 // 로또 한 게임(6자리)의 정가. "총 구매액"은 저장된 티켓 개수 × 이 값으로 계산한다
 // (사용자가 직접 입력할 필요 없이 QR에서 게임 수만 알면 자동 산출 가능).
@@ -53,7 +54,12 @@ interface MyLottoState {
    * 개수가 아니라 번호를 돌려주는 이유: 화면 문구에는 길이만 쓰지만, 생성 번호 집계
    * (recordGeneratedTickets)는 "이번에 새로 들어간 것"만 서버에 올려야 중복 집계를 피한다.
    */
-  addTickets: (inputs: NewTicketInput[]) => number[][];
+  /**
+   * source는 어느 화면에서 저장했는지(scan/generator/replay/entry). 집계에만 쓴다 -
+   * 호출부마다 따로 기록하면 새 저장 경로가 생길 때 조용히 빠지므로 여기 한 곳에서 센다
+   * (pushSubscription.ts·drawReminders.ts가 같은 이유로 세워둔 규칙이다).
+   */
+  addTickets: (inputs: NewTicketInput[], source?: string) => number[][];
   markChecked: (id: string, rank: WinRank, prizeAmount: number) => void;
   removeTicket: (id: string) => void;
   clearAll: () => void;
@@ -68,7 +74,7 @@ export const useMyLottoTickets = create<MyLottoState>()(
     (set, get) => ({
       tickets: {},
 
-      addTickets: (inputs) => {
+      addTickets: (inputs, source = "unknown") => {
         const now = new Date().toISOString();
         const groupId = generateId();
         const next = { ...get().tickets };
@@ -135,6 +141,8 @@ export const useMyLottoTickets = create<MyLottoState>()(
           added.push(input.numbers);
         }
         set({ tickets: next });
+        // 실제로 들어간 게 있을 때만 센다 - 중복 저장을 누른 것까지 세면 저장률이 부푼다.
+        if (added.length > 0) logEvent("number_save", { source, count: added.length });
         return added;
       },
 
