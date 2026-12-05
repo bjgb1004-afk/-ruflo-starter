@@ -285,7 +285,9 @@ export default function ScanScreen() {
           qrUrl: scan.data,
         };
         // 당첨 확인이 성공한 지점 - 자동저장/수동확인 두 경로 모두 여길 지난다.
-        maybeRequestReview();
+        // 묻는 건 당첨됐을 때만이다. "낙첨입니다" 바로 뒤에 별점을 조르면 받을 별이 낮다 -
+        // 아직 별점이 한 개도 없는 앱이라 낮은 별 하나가 평균을 그대로 결정한다.
+        if (games.some((g) => g.rank !== null)) maybeRequestReview();
         if (autoCapture) {
           saveResult(ok);
           const bestRank = games.reduce<WinRank>((best, g) => {

@@ -1,6 +1,7 @@
 import { AppState } from "react-native";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { getDrawByNo } from "@/features/draws/api/drawHistoryApi";
+import { maybeRequestReview } from "@/lib/storeReview";
 import { useAutoCheckTickets } from "./useAutoCheckTickets";
 import { useMyLottoTickets, type MyLottoTicket } from "./useMyLottoTickets";
 
@@ -8,8 +9,10 @@ jest.mock("@/features/draws/api/drawHistoryApi", () => ({ getDrawByNo: jest.fn()
 jest.mock("./winNotification", () => ({ notifyWins: jest.fn().mockResolvedValue(undefined) }));
 jest.mock("@/lib/analytics", () => ({ logEvent: jest.fn() }));
 jest.mock("@/lib/errorLog", () => ({ reportError: jest.fn() }));
+jest.mock("@/lib/storeReview", () => ({ maybeRequestReview: jest.fn() }));
 
 const mockGetDrawByNo = getDrawByNo as jest.MockedFunction<typeof getDrawByNo>;
+const mockMaybeRequestReview = maybeRequestReview as jest.MockedFunction<typeof maybeRequestReview>;
 
 const ticket: MyLottoTicket = {
   id: "t1",
@@ -95,5 +98,25 @@ describe("useAutoCheckTickets", () => {
       expect(t.checked).toBe(true);
       expect(t.prizeAmount).toBeGreaterThan(0);
     });
+  });
+
+  // 홈이 당첨을 띄워주는 순간이 이 앱에서 제일 기분 좋은 지점이라 별점을 여기서 묻는다.
+  it("당첨을 찾으면 별점을 묻는다", async () => {
+    mockGetDrawByNo.mockResolvedValue(draw1253);
+    renderHook(() => useAutoCheckTickets());
+
+    await waitFor(() => expect(mockMaybeRequestReview).toHaveBeenCalled());
+  });
+
+  it("낙첨이면 별점을 묻지 않는다", async () => {
+    // 떨어진 직후에 별점을 조르면 낮은 별을 받는다. 별점이 0개인 앱이라 하나가 치명적이다.
+    useMyLottoTickets.setState({
+      tickets: { t1: { ...ticket, numbers: [10, 11, 13, 14, 15, 17] } }, // 한 개도 안 맞음
+    });
+    mockGetDrawByNo.mockResolvedValue(draw1253);
+    renderHook(() => useAutoCheckTickets());
+
+    await waitFor(() => expect(useMyLottoTickets.getState().tickets.t1!.checked).toBe(true));
+    expect(mockMaybeRequestReview).not.toHaveBeenCalled();
   });
 });

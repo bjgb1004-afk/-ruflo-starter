@@ -4,6 +4,7 @@ import { getDrawByNo } from "@/features/draws/api/drawHistoryApi";
 import { computeWinRank, getPrizeAmount } from "@/features/qr/checkWinnings";
 import { reportError } from "@/lib/errorLog";
 import { logEvent } from "@/lib/analytics";
+import { maybeRequestReview } from "@/lib/storeReview";
 import { notifyWins } from "./winNotification";
 import type { WinToNotify } from "./winNotificationText";
 import { isPurchased, useMyLottoTickets } from "./useMyLottoTickets";
@@ -87,6 +88,11 @@ export function useAutoCheckTickets() {
       // 티켓은 checked=true로 바뀌어 다음 실행에서 걸러지므로, 같은 당첨으로 두 번
       // 알리는 일은 없다 - 별도의 "알림 보냈음" 표시가 필요하지 않다.
       await notifyWins(wins).catch((err) => reportError(err, "win-alert"));
+
+      // 이 앱에서 사람이 제일 기분 좋은 순간이다 - 앱을 열었더니 홈이 "5등 4장 당첨
+      // 20,000원"을 띄워주는 지점. 2026-11-28에 홈을 이렇게 바꾼 뒤로 당첨 확인의 주된
+      // 경로가 여기인데 별점은 QR 스캔 쪽에서만 물어보고 있어서, 별점이 0개인 채였다.
+      if (wins.length > 0) maybeRequestReview();
 
       // 대조가 실제로 일어난 실행만 센다 - 추첨 전이라 전부 건너뛴 실행까지 세면
       // "결과 확인" 횟수가 그냥 앱을 켠 횟수가 되어버린다.
