@@ -202,6 +202,66 @@ export async function getDrawWinnersDetail(drawNo: number): Promise<DrawWinnersD
   };
 }
 
+export interface FirstPrizePoint {
+  storeId: string;
+  latitude: number;
+  longitude: number;
+  sido: string | null;
+}
+
+export interface DrawHomeSummary {
+  purchaseTypeSummary: Record<PurchaseType, number>;
+  /** 이 회차 1등 배출점의 좌표. 홈이 "내 주변 N장"을 폰에서 직접 계산하는 데 쓴다. */
+  firstPrizePoints: FirstPrizePoint[];
+}
+
+async function fetchFirstPrizePoints(storeIds: string[]): Promise<FirstPrizePoint[]> {
+  // 같은 가게가 한 회차에 두 장을 배출하면 배열에 id가 두 번 들어 있다.
+  const unique = [...new Set(storeIds)];
+  if (unique.length === 0) return [];
+  const { data, error } = await supabase
+    .from("stores")
+    .select("id, latitude, longitude, sido")
+    .in("id", unique)
+    .returns<{ id: string; latitude: number; longitude: number; sido: string | null }[]>();
+  if (error) throw error;
+  return (data ?? []).map((s) => ({
+    storeId: s.id,
+    latitude: s.latitude,
+    longitude: s.longitude,
+    sido: s.sido,
+  }));
+}
+
+// 홈 전용 요약. 홈은 구매방식 숫자 세 개만 쓰는데 예전엔 getDrawWinnersDetail을 그대로
+// 불러서 1·2등 배출점 83곳의 이름·주소까지 통째로 받았다 - 1252회 실측으로 한 번에
+// 13.1KB였고 그중 실제로 쓰는 건 0.04KB였다(2026-12-06). 필요한 것만 받으면 1.4KB다.
+// 회차 상세 화면은 이름·주소가 진짜로 필요하니 거기서는 getDrawWinnersDetail을 계속 쓴다.
+//
+// first_prize_store_ids를 인자로 받는 이유: 홈은 이미 getLatestDraw로 그 배열을 갖고 있다.
+// 여기서 draw_history를 다시 읽으면 uuid 배열만 3.4KB를 또 받는다.
+export async function getDrawHomeSummary(
+  drawNo: number,
+  firstPrizeStoreIds: string[],
+): Promise<DrawHomeSummary> {
+  const [methodsResult, firstPrizePoints] = await Promise.all([
+    supabase
+      .from("draw_first_prize_methods")
+      .select("store_id, purchase_type")
+      .eq("draw_no", drawNo)
+      .returns<{ store_id: string; purchase_type: PurchaseType }[]>(),
+    fetchFirstPrizePoints(firstPrizeStoreIds),
+  ]);
+  if (methodsResult.error) throw methodsResult.error;
+
+  // 구매방식은 가게 단위로 한 번만 센다(getDrawWinnersDetail의 methodByStoreId와 같은 규칙).
+  const methodByStoreId = new Map((methodsResult.data ?? []).map((m) => [m.store_id, m.purchase_type]));
+  const purchaseTypeSummary: Record<PurchaseType, number> = { 자동: 0, 수동: 0, 반자동: 0 };
+  for (const type of methodByStoreId.values()) purchaseTypeSummary[type]++;
+
+  return { purchaseTypeSummary, firstPrizePoints };
+}
+
 export async function getWinningsByStore(storeId: string): Promise<StoreWinningRow[]> {
   const { data, error } = await (supabase
     .from("draw_history")

@@ -3,7 +3,9 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-nati
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { LottoBall } from "@/components/LottoBall";
-import { getDrawWinnersDetail, getLatestDraw } from "@/features/draws/api/drawHistoryApi";
+import { getDrawHomeSummary, getLatestDraw } from "@/features/draws/api/drawHistoryApi";
+import { useLocationIfGranted } from "@/hooks/useLocationIfGranted";
+import { distanceMeters } from "@/utils/distance";
 import { useDrawsByNo } from "@/features/draws/useDrawsByNo";
 import { VaultDrawCard } from "@/features/mylotto/components/VaultDrawCard";
 import { computeHomeResult, nextDrawLabel, type HomeResult } from "@/features/mylotto/homeResult";
@@ -14,6 +16,8 @@ import { colors, spacing, radius, cardShadow, numericFont } from "@/constants/th
 
 // 홈에 미리 보여줄 회차 수. 전부 펼치면 보관함 화면(/mylotto)과 같아져서 홈이 끝없이 길어진다.
 const VAULT_PREVIEW_GROUPS = 2;
+// "내 주변"의 범위. 걸어서 갈 거리는 아니고 "우리 동네"로 느껴지는 선이다.
+const NEARBY_RADIUS_M = 5_000;
 
 /**
  * 먹색 띠에 적을 두 줄. isAmount일 때만 금액용 큰 숫자 글씨를 쓴다 - 당첨금이 아닌 문장을
@@ -77,16 +81,30 @@ export default function HomeScreen() {
   );
 
   // 당첨금·당첨자 수는 draw(["draws","latest"])에 이미 들어 있어 추가 호출이 필요 없다.
-  // 구매방식(자동/수동/반자동)만 배출점 상세 쪽에 있어 별도로 받는다 - stats 화면의
-  // RecentDrawSummary와 같은 쿼리키라 거기서 먼저 열어봤으면 캐시를 그대로 쓴다.
-  const { data: winnersDetail } = useQuery({
-    queryKey: ["draws", draw?.draw_no, "winners-detail"],
-    queryFn: () => getDrawWinnersDetail(draw!.draw_no),
+  // 구매방식(자동/수동/반자동)과 1등 배출점 좌표만 따로 받는다.
+  //
+  // 예전엔 여기서 getDrawWinnersDetail을 썼는데, 홈은 숫자 세 개만 쓰면서 1·2등 배출점
+  // 83곳의 이름·주소까지 한 번에 13.1KB를 받아왔다(1252회 실측, 2026-12-06). 회차 상세
+  // 화면과 쿼리키를 공유해 캐시를 아끼려던 건데, 홈이 거의 항상 먼저 열려서 실제로는
+  // 홈이 13.1KB를 받고 상세가 그걸 재사용하는 모양이었다. 홈 전용 요약으로 1.4KB다.
+  const { data: homeSummary } = useQuery({
+    queryKey: ["draws", draw?.draw_no, "home-summary"],
+    queryFn: () => getDrawHomeSummary(draw!.draw_no, draw!.first_prize_store_ids),
     staleTime: 10 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
     enabled: !!draw,
   });
-  const purchaseTypeSummary = winnersDetail?.purchaseTypeSummary;
+  const purchaseTypeSummary = homeSummary?.purchaseTypeSummary;
+
+  // "내 주변 5km 안에서 N장" - 권한을 이미 준 사람에게만 보인다(useLocationIfGranted는
+  // 권한을 묻지 않는다). 거리는 폰에서 재므로 위치가 서버로 가지 않는다.
+  const coords = useLocationIfGranted();
+  const nearbyWinnerCount = useMemo(() => {
+    if (!coords || !homeSummary) return 0;
+    return homeSummary.firstPrizePoints.filter(
+      (p) => distanceMeters(coords.latitude, coords.longitude, p.latitude, p.longitude) <= NEARBY_RADIUS_M,
+    ).length;
+  }, [coords, homeSummary]);
 
   const previewGroups = useMemo(() => groupTicketsByDraw(tickets).slice(0, VAULT_PREVIEW_GROUPS), [tickets]);
   const previewDrawNos = useMemo(() => previewGroups.map((g) => g.drawNo), [previewGroups]);
@@ -152,6 +170,18 @@ export default function HomeScreen() {
                   </Text>
                 )}
             </Pressable>
+
+            {/* 우리만 할 수 있는 줄이다 - 경쟁앱은 위치 권한도 배출점 좌표도 없다.
+                0장이면 아예 안 그린다("내 주변 0장"은 보여줘서 좋을 게 없다). 권한이
+                없는 사람에게도 안 뜬다 - 이 줄 때문에 권한을 묻지는 않는다. */}
+            {nearbyWinnerCount > 0 && (
+              <Pressable style={styles.heroNearby} onPress={() => router.push("/map")}>
+                <Text style={styles.heroNearbyText}>
+                  📍 내 주변 5km 안에서 {nearbyWinnerCount}장 나왔어요
+                </Text>
+                <Text style={styles.heroNearbyArrow}>›</Text>
+              </Pressable>
+            )}
           </>
         )}
       </View>
@@ -258,6 +288,15 @@ const styles = StyleSheet.create({
   heroPrizeSummary: { gap: 3 },
   heroPrizeText: { color: colors.textPrimary, fontSize: 15, fontWeight: "800" },
   heroPrizeMethodText: { color: colors.textSecondary, fontSize: 13 },
+
+  heroNearby: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.xs,
+    marginTop: spacing.sm,
+  },
+  heroNearbyText: { flex: 1, color: colors.primary, fontSize: 14, fontWeight: "800" },
+  heroNearbyArrow: { color: colors.primary, fontSize: 18, fontWeight: "700" },
 
   body: { padding: spacing.lg, gap: spacing.md },
 
