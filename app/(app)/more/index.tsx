@@ -19,6 +19,8 @@ interface MoreMenuItem {
 // 나머지 전부가 이 목록이다 - 그래서 이름만 적지 않고 한 줄 설명을 같이 붙인다.
 // 지도는 일부러 넣지 않았다. 홈 버튼으로 바로 가는 이 앱의 주력 기능이라 메뉴에 숨기면
 // 안 눌린다.
+// 번호 생성기는 2026-12-05부터 홈에도 카드로 올라가 있지만 여기서도 빼지 않았다 - 지도와
+// 달리 이미 한 주 동안 여기서만 갈 수 있었어서, 빼면 여기서 찾던 사람이 길을 잃는다.
 const MENU_ITEMS: MoreMenuItem[] = [
   { key: "ranking", emoji: "🏆", label: "명당 랭킹", sub: "1등 많이 나온 판매점 순위", href: "/ranking" },
   { key: "stats", emoji: "📊", label: "회차별 당첨현황", sub: "지난 회차 골라서 조회", href: "/more/stats" },

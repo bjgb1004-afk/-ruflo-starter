@@ -162,13 +162,26 @@ export default function HomeScreen() {
           <Text style={styles.scanButtonText}>QR로 당첨확인</Text>
         </Pressable>
 
-        <Pressable style={styles.mapCard} onPress={() => router.push("/map")}>
-          <Text style={styles.mapCardIcon}>🗺️</Text>
-          <View style={styles.mapCardTexts}>
-            <Text style={styles.mapCardTitle}>내 주변 명당</Text>
-            <Text style={styles.mapCardSub}>1등 나온 판매점 지도로 보기</Text>
+        <Pressable style={styles.linkCard} onPress={() => router.push("/map")}>
+          <Text style={styles.linkCardIcon}>🗺️</Text>
+          <View style={styles.linkCardTexts}>
+            <Text style={styles.linkCardTitle}>내 주변 명당</Text>
+            <Text style={styles.linkCardSub}>1등 나온 판매점 지도로 보기</Text>
           </View>
-          <Text style={styles.mapCardArrow}>›</Text>
+          <Text style={styles.linkCardArrow}>›</Text>
+        </Pressable>
+
+        {/* 로또 앱에서 제일 많이 눌리는 기능인데 더보기 안 여섯 번째에 있었다(2026-12-05
+            실기기 확인). 이름도 "천재들의 한수"라 그것만 보고는 번호 생성기인 줄 모른다 -
+            홈에서는 기능 이름을 앞에 두고 별명을 설명으로 내린다. 바로 아래가 보관함이라
+            "뽑아서 보관함에 넣는다"는 흐름이 그대로 읽힌다. */}
+        <Pressable style={styles.linkCard} onPress={() => router.push("/more/generator")}>
+          <Text style={styles.linkCardIcon}>🎲</Text>
+          <View style={styles.linkCardTexts}>
+            <Text style={styles.linkCardTitle}>번호 생성기</Text>
+            <Text style={styles.linkCardSub}>천재들의 한수 · 뽑아서 보관함에 저장</Text>
+          </View>
+          <Text style={styles.linkCardArrow}>›</Text>
         </Pressable>
 
         <View style={styles.vaultHeader}>
@@ -261,7 +274,8 @@ const styles = StyleSheet.create({
   scanButtonIcon: { fontSize: 22 },
   scanButtonText: { color: "#fff", fontSize: 18, fontWeight: "800" },
 
-  mapCard: {
+  // 지도·번호 생성기가 같이 쓰는 한 줄 카드. 지도 전용이던 이름을 일반화했다.
+  linkCard: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
@@ -272,11 +286,11 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.lg,
   },
-  mapCardIcon: { fontSize: 22 },
-  mapCardTexts: { flex: 1 },
-  mapCardTitle: { fontSize: 15, fontWeight: "800", color: colors.textPrimary },
-  mapCardSub: { fontSize: 11, color: colors.textMuted },
-  mapCardArrow: { fontSize: 18, fontWeight: "700", color: colors.primary },
+  linkCardIcon: { fontSize: 22 },
+  linkCardTexts: { flex: 1 },
+  linkCardTitle: { fontSize: 15, fontWeight: "800", color: colors.textPrimary },
+  linkCardSub: { fontSize: 11, color: colors.textMuted },
+  linkCardArrow: { fontSize: 18, fontWeight: "700", color: colors.primary },
 
   vaultHeader: {
     flexDirection: "row",
