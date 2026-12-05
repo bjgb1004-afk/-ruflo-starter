@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
 import { getDrawByNo } from "@/features/draws/api/drawHistoryApi";
 import { computeWinRank, getPrizeAmount } from "@/features/qr/checkWinnings";
 import { reportError } from "@/lib/errorLog";
@@ -17,6 +18,19 @@ export function useAutoCheckTickets() {
   // 루프가 끝나기도 전에 같은 회차를 또 조회하는 effect가 겹쳐 실행되곤 했다(추첨 직후
   // 여러 티켓이 한꺼번에 checkable해지는 시점에 특히 심함) - 진행 중 플래그로 겹침을 막는다.
   const isCheckingRef = useRef(false);
+  // 이 훅은 app/_layout.tsx 루트에서 한 번 마운트돼 앱이 죽을 때까지 unmount되지 않는다.
+  // 그래서 dep이 tickets뿐이면 "추첨 전에 한 번 헛돌고 끝"이 된다 - 추첨 전부터 앱을
+  // 켜두거나 백그라운드에 두었던 사람은 추첨일 알림을 눌러 들어와도 대조가 다시 돌지 않아
+  // 홈이 "결과를 맞춰보고 있어요"에서 영구히 멈춘다(2026-12-05 1253회 실측: 3분 넘게 201장
+  // 그대로, 강제종료 후 재실행하니 12초 만에 정상). 회차 동기화 트리거는 같은 이유로 이미
+  // 포그라운드 복귀를 보고 있다(app/_layout.tsx) - 대조에만 그게 빠져 있었다.
+  const [foregroundCount, setForegroundCount] = useState(0);
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") setForegroundCount((n) => n + 1);
+    });
+    return () => subscription.remove();
+  }, []);
 
   useEffect(() => {
     if (isCheckingRef.current) return;
@@ -77,8 +91,12 @@ export function useAutoCheckTickets() {
       // 대조가 실제로 일어난 실행만 센다 - 추첨 전이라 전부 건너뛴 실행까지 세면
       // "결과 확인" 횟수가 그냥 앱을 켠 횟수가 되어버린다.
       if (checked > 0) logEvent("result_check", { checked_count: checked, win_count: wins.length });
-
-      isCheckingRef.current = false;
-    })();
-  }, [tickets, markChecked]);
+    })()
+      // 중간에 예외가 나도 플래그는 반드시 내린다. true로 갇히면 위의 포그라운드 재실행까지
+      // 같은 플래그에 막혀 그 세션에서 대조가 영구히 멈춘다.
+      .catch((err) => reportError(err, "mylotto-auto-check"))
+      .finally(() => {
+        isCheckingRef.current = false;
+      });
+  }, [tickets, markChecked, foregroundCount]);
 }
