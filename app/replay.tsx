@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { NumberPicker } from "@/components/NumberPicker";
@@ -91,6 +91,29 @@ export default function ReplayScreen() {
         : `${drawNo}회에 같은 번호가 이미 저장돼 있어요.`,
     );
   }, [addTickets, drawNo, selected]);
+
+  // 공유 문구에도 "실제로 받은 돈이 아니다"를 넣는다. 금액만 떼어내 퍼지면 화면의
+  // 주의문구가 빠진 채로 돌아다녀 사실과 다르게 읽힌다.
+  const share = useCallback(async () => {
+    if (!result) return;
+    logEvent("replay_share", { span: SPANS[spanIndex].label });
+    const lines = [
+      `내 번호 ${selected.join(", ")}`,
+      `${SPANS[spanIndex].label} 회차를 전부 샀다고 치면 ${result.roundsPlayed}회 중 ${result.hits.length}번 당첨`,
+    ];
+    if (result.best) {
+      lines.push(
+        `최고 기록은 ${result.best.round}회 ${RANK_LABEL[result.best.rank]}` +
+          (result.best.prizeKnown ? ` ${won(result.best.prize)}` : ""),
+      );
+    }
+    lines.push(
+      `합치면 ${won(result.totalPrize)} - 그때 사지 않았으니 실제로 받은 돈은 아니에요.`,
+      "",
+      "복권명당 앱 '놓친 당첨금'에서 해봤어요.",
+    );
+    await Share.share({ message: lines.join("\n") });
+  }, [result, selected, spanIndex]);
 
   // 번호나 구간을 바꾸면 지난 결과는 더 이상 그 번호의 것이 아니다.
   const pick = useCallback((next: number[]) => {
@@ -198,6 +221,20 @@ export default function ReplayScreen() {
         <Text style={styles.primaryButtonText}>돌려보기</Text>
       </Pressable>
 
+      {result && (
+        <View
+          style={styles.results}
+          onLayout={(e) => scrollRef.current?.scrollTo({ y: e.nativeEvent.layout.y, animated: true })}
+        >
+          <Results result={result} ticket={selected} />
+        </View>
+      )}
+
+      {/* 저장·공유는 결과 "아래"에 둔다. 예전엔 돌려보기 버튼 바로 밑에 있었는데, 결과가
+          뜨면 그쪽으로 자동 스크롤되면서 저장 버튼이 화면 위로 밀려 사라졌다 - "17만원을
+          놓쳤구나" 하고 마음이 움직인 바로 그 순간에 저장할 방법이 눈앞에 없었던 셈이다.
+          이 화면은 체류 3분 47초로 앱에서 가장 오래 붙잡는데 보관함까지 닿는 사람은
+          11%뿐이다(2026-12-06 측정). */}
       <View style={styles.buttonRow}>
         <Pressable
           style={[styles.secondaryButton, !complete && styles.buttonDisabled]}
@@ -207,15 +244,15 @@ export default function ReplayScreen() {
         >
           <Text style={styles.secondaryButtonText}>이 번호 보관함에 저장</Text>
         </Pressable>
+        {result && (
+          <Pressable style={styles.secondaryButton} onPress={share} accessibilityRole="button">
+            <Text style={styles.secondaryButtonText}>결과 공유하기</Text>
+          </Pressable>
+        )}
       </View>
-
-      {result && (
-        <View
-          style={styles.results}
-          onLayout={(e) => scrollRef.current?.scrollTo({ y: e.nativeEvent.layout.y, animated: true })}
-        >
-          <Results result={result} ticket={selected} />
-        </View>
+      {complete && (
+        // 누를 이유를 누르기 전에 보여준다. 전에는 저장을 누른 뒤에야 알럿으로 알려줬다.
+        <Text style={styles.saveHint}>저장하면 토요일 추첨 뒤에 결과를 알림으로 알려드려요.</Text>
       )}
 
       <Text style={styles.disclaimer}>
@@ -396,6 +433,7 @@ const styles = StyleSheet.create({
   },
   secondaryButtonText: { color: colors.primary, fontSize: 15, fontWeight: "700" },
   buttonDisabled: { opacity: 0.4 },
+  saveHint: { fontSize: 12, color: colors.textSecondary, textAlign: "center" },
   results: { gap: spacing.md },
   bestRow: { flexDirection: "row", alignItems: "baseline", gap: spacing.sm },
   bestRank: { fontSize: 30, fontWeight: "700", color: colors.primary, ...numericFont },

@@ -254,25 +254,14 @@ function BandSection({ drawNo, breakpoint }: { drawNo: number; breakpoint: "smal
         ))}
       </View>
 
-      <Pressable
-        style={[styles.primaryButton, drawing && styles.primaryButtonBusy]}
-        onPress={reroll}
-        disabled={drawing}
-        accessibilityRole="button"
-      >
-        <Text style={styles.primaryButtonText}>
-          {drawing ? "잠시만요…" : drawButtonLabel("다시 뽑기", needsAdForDraw(credits, BAND_SOURCE, drawNo))}
-        </Text>
-      </Pressable>
-
-      <View style={styles.buttonRow}>
-        <Pressable style={styles.secondaryButton} onPress={save} accessibilityRole="button">
-          <Text style={styles.secondaryButtonText}>보관함에 저장</Text>
-        </Pressable>
-        <Pressable style={styles.secondaryButton} onPress={share} accessibilityRole="button">
-          <Text style={styles.secondaryButtonText}>번호 보내기</Text>
-        </Pressable>
-      </View>
+      <GeneratorActions
+        drawn={games.length}
+        drawing={drawing}
+        drawLabel={drawing ? "잠시만요…" : drawButtonLabel("다시 뽑기", needsAdForDraw(credits, BAND_SOURCE, drawNo))}
+        onDraw={reroll}
+        onSave={save}
+        onShare={share}
+      />
 
       <Text style={styles.disclaimer}>
         통계 참고용이며 당첨 확률을 높여주지 않습니다.
@@ -282,6 +271,76 @@ function BandSection({ drawNo, breakpoint }: { drawNo: number; breakpoint: "smal
 }
 
 // ---------- 천재들의 한수 (아르키메데스 / 피보나치) ----------
+
+// 뽑기·저장·보내기 세 버튼. 두 모드가 글자만 다르고 모양이 같아서 한 곳에 모았다.
+//
+// 처음 들어온 사람에게는 "뽑기"가 주 버튼이다 - 놀아봐야 하니까. 하지만 한 번 더 뽑은
+// 사람은 이미 마음에 드는 번호를 고르는 중이고, 그때부터는 저장이 주 버튼이 된다.
+// 저장만이 이 사람을 다음 주에 다시 데려오는 유일한 길이다(저장 → 추첨일 알림 → 복귀).
+// 이 화면은 체류 3분 47초로 앱에서 가장 오래 붙잡는데 보관함까지 닿는 사람은 11%뿐이었다
+// (2026-12-06 측정) - 3분 47초를 놀게 해놓고 끝날 때 아무것도 안 남기던 셈이다.
+function GeneratorActions({
+  drawn,
+  drawing,
+  drawLabel,
+  onDraw,
+  onSave,
+  onShare,
+}: {
+  /** 지금까지 뽑은 게임 수. 기본 한 벌보다 많으면 한 번 이상 더 뽑았다는 뜻이다. */
+  drawn: number;
+  drawing: boolean;
+  drawLabel: string;
+  onDraw: () => void;
+  onSave: () => void;
+  onShare: () => void;
+}) {
+  const savePromoted = drawn > GAMES_PER_SET;
+
+  const drawButton = (
+    <Pressable
+      style={[savePromoted ? styles.secondaryButton : styles.primaryButton, drawing && styles.primaryButtonBusy]}
+      onPress={onDraw}
+      disabled={drawing}
+      accessibilityRole="button"
+    >
+      <Text style={savePromoted ? styles.secondaryButtonText : styles.primaryButtonText}>{drawLabel}</Text>
+    </Pressable>
+  );
+  const shareButton = (
+    <Pressable style={styles.secondaryButton} onPress={onShare} accessibilityRole="button">
+      <Text style={styles.secondaryButtonText}>번호 보내기</Text>
+    </Pressable>
+  );
+
+  return (
+    <>
+      {savePromoted ? (
+        <>
+          <Pressable style={styles.primaryButton} onPress={onSave} accessibilityRole="button">
+            <Text style={styles.primaryButtonText}>보관함에 저장</Text>
+          </Pressable>
+          <View style={styles.buttonRow}>
+            {drawButton}
+            {shareButton}
+          </View>
+        </>
+      ) : (
+        <>
+          {drawButton}
+          <View style={styles.buttonRow}>
+            <Pressable style={styles.secondaryButton} onPress={onSave} accessibilityRole="button">
+              <Text style={styles.secondaryButtonText}>보관함에 저장</Text>
+            </Pressable>
+            {shareButton}
+          </View>
+        </>
+      )}
+      {/* 누를 이유를 누르기 전에 보여준다. 전에는 저장을 누른 뒤에야 알럿으로 알려줬다. */}
+      <Text style={styles.saveHint}>저장하면 토요일 추첨 뒤에 결과를 알림으로 알려드려요.</Text>
+    </>
+  );
+}
 
 // 지난 회차 전체를 넣고 번호마다 점수를 매겨 45개에서 15개로 좁힌 뒤, 그 안에서 5게임을 만든다.
 // 점수·후보·조합 모두 백테스트 엔진의 레시피를 그대로 쓴다 - 화면에 보이는 분석법과
@@ -683,25 +742,16 @@ function RecipeAnalysis({
         ))}
       </View>
 
-      <Pressable
-        style={[styles.primaryButton, drawing && styles.primaryButtonBusy]}
-        onPress={drawMore}
-        disabled={drawing}
-        accessibilityRole="button"
-      >
-        <Text style={styles.primaryButtonText}>
-          {drawing ? "잠시만요…" : drawButtonLabel("다시 뽑기", needsAdForDraw(credits, mathSource(recipe.id), drawNo))}
-        </Text>
-      </Pressable>
-
-      <View style={styles.buttonRow}>
-        <Pressable style={styles.secondaryButton} onPress={save} accessibilityRole="button">
-          <Text style={styles.secondaryButtonText}>보관함에 저장</Text>
-        </Pressable>
-        <Pressable style={styles.secondaryButton} onPress={share} accessibilityRole="button">
-          <Text style={styles.secondaryButtonText}>번호 보내기</Text>
-        </Pressable>
-      </View>
+      <GeneratorActions
+        drawn={games.length}
+        drawing={drawing}
+        drawLabel={
+          drawing ? "잠시만요…" : drawButtonLabel("다시 뽑기", needsAdForDraw(credits, mathSource(recipe.id), drawNo))
+        }
+        onDraw={drawMore}
+        onSave={save}
+        onShare={share}
+      />
 
       <Text style={styles.disclaimer}>
         {method.note}
@@ -817,4 +867,5 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
     textAlign: "center",
   },
+  saveHint: { fontSize: 12, color: colors.textSecondary, textAlign: "center" },
 });
