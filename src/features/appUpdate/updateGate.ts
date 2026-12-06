@@ -1,5 +1,6 @@
 import { Linking } from "react-native";
 import * as Updates from "expo-updates";
+import { PLAY_STORE_URL, PLAY_STORE_WEB_URL } from "@/lib/appStoreLink";
 import { reportError } from "@/lib/errorLog";
 import { supabase } from "@/lib/supabase";
 import type { Database } from "@/types/database.types";
@@ -34,10 +35,6 @@ export async function getUpdateGate(runtimeVersion: string): Promise<AppUpdateGa
   if (error) throw error;
   return data;
 }
-
-export const PLAY_STORE_URL = "market://details?id=com.gzc.lottomap";
-export const PLAY_STORE_WEB_URL =
-  "https://play.google.com/store/apps/details?id=com.gzc.lottomap";
 
 /**
  * 이 앱의 Play 스토어 페이지를 연다. market:// 이 열리지 않는 기기(스토어 미설치/

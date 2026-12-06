@@ -23,6 +23,7 @@ import { registerResultPushSubscription } from "@/features/mylotto/pushSubscript
 import { scheduleDrawReminder } from "@/features/mylotto/drawReminders";
 import { reportError } from "@/lib/errorLog";
 import { logEvent } from "@/lib/analytics";
+import { INSTALL_LINK_LINE } from "@/lib/appStoreLink";
 import { getLiveGeneratedStats } from "@/features/generator/api/liveGeneratedApi";
 import { Scoreboard } from "@/features/generator/components/Scoreboard";
 import { MATH_CHIPS, sourceLabel } from "@/features/generator/sourceLabel";
@@ -191,7 +192,8 @@ function BandSection({ drawNo, breakpoint }: { drawNo: number; breakpoint: "smal
   }, [drawing, drawNo]);
 
   const share = useCallback(async () => {
-    await Share.share({ message: formatThreadPost(games, { drawNo }) });
+    logEvent("generator_share", { source: BAND_SOURCE });
+    await Share.share({ message: formatThreadPost(games, { drawNo, installLink: INSTALL_LINK_LINE }) });
   }, [games, drawNo]);
 
   const save = useCallback(() => {
@@ -560,6 +562,7 @@ function RecipeAnalysis({
   }, [drawing, drawNo, recipe.id]);
 
   const share = useCallback(async () => {
+    logEvent("generator_share", { source: mathSource(recipe.id) });
     const lines = games.map((game, i) => `${i + 1} ${game.join(", ")}`);
     await Share.share({
       message: [
@@ -569,9 +572,11 @@ function RecipeAnalysis({
           : "",
         "",
         ...lines,
+        "",
+        INSTALL_LINK_LINE,
       ].join("\n"),
     });
-  }, [games, drawNo, analysis, method.title, recipe.candidateCount, compressed]);
+  }, [games, drawNo, analysis, method.title, recipe.id, recipe.candidateCount, compressed]);
 
   const save = useCallback(() => {
     const added = addTickets(

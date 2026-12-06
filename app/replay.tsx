@@ -12,6 +12,7 @@ import { scheduleDrawReminder } from "@/features/mylotto/drawReminders";
 import { registerResultPushSubscription } from "@/features/mylotto/pushSubscription";
 import { reportError } from "@/lib/errorLog";
 import { logEvent } from "@/lib/analytics";
+import { INSTALL_LINK_LINE } from "@/lib/appStoreLink";
 
 const won = (amount: number) => `${amount.toLocaleString()}원`;
 import { colors, spacing, radius, cardShadow, numericFont } from "@/constants/theme";
@@ -92,14 +93,20 @@ export default function ReplayScreen() {
     );
   }, [addTickets, drawNo, selected]);
 
-  // 공유 문구에도 "실제로 받은 돈이 아니다"를 넣는다. 금액만 떼어내 퍼지면 화면의
-  // 주의문구가 빠진 채로 돌아다녀 사실과 다르게 읽힌다.
+  // 공유 문구에도 "실제로 받은 돈이 아니다"가 반드시 남아야 한다. 금액만 떼어내 퍼지면
+  // 화면의 주의문구가 빠진 채로 돌아다녀 사실과 다르게 읽힌다.
+  //
+  // 다만 "사지 않았으니 받은 돈이 아니에요"처럼 **부정형으로 끝내지 않는다.** 이 화면이
+  // 건드리는 감정은 "그때 샀더라면"이라는 아쉬움인데, 변명하듯 끝내면 그게 식는다.
+  // 그래서 **"샀더라면"이라는 가정법 자체를 정직 장치로 쓴다** - 그 말이 이미 "안 샀다"를
+  // 품고 있어서, 아쉬움을 살리면서도 번 돈으로 읽히지 않는다. 오해의 여지를 없애는
+  // 한 줄은 따로 떼어 남긴다(붙여 쓰면 금액 뒤에 묻힌다).
   const share = useCallback(async () => {
     if (!result) return;
     logEvent("replay_share", { span: SPANS[spanIndex].label });
     const lines = [
       `내 번호 ${selected.join(", ")}`,
-      `${SPANS[spanIndex].label} 회차를 전부 샀다고 치면 ${result.roundsPlayed}회 중 ${result.hits.length}번 당첨`,
+      `${SPANS[spanIndex].label} 회차를 전부 샀더라면 ${result.roundsPlayed}회 중 ${result.hits.length}번 당첨`,
     ];
     if (result.best) {
       lines.push(
@@ -108,9 +115,12 @@ export default function ReplayScreen() {
       );
     }
     lines.push(
-      `합치면 ${won(result.totalPrize)} - 그때 사지 않았으니 실제로 받은 돈은 아니에요.`,
+      `다 합치면 ${won(result.totalPrize)}... 그때 살걸.`,
       "",
-      "복권명당 앱 '놓친 당첨금'에서 해봤어요.",
+      "(실제로 산 건 아니에요 - 지난 회차에 내 번호를 넣어본 결과예요)",
+      "",
+      "당신 번호였다면 얼마였을까요? 복권명당 '놓친 당첨금'",
+      INSTALL_LINK_LINE,
     );
     await Share.share({ message: lines.join("\n") });
   }, [result, selected, spanIndex]);

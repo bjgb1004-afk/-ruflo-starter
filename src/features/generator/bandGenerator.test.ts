@@ -182,6 +182,17 @@ describe("게시글 텍스트", () => {
     expect(post).toContain(games[0].bandPattern);
   });
 
+  // 링크가 빠지면 받은 사람이 앱을 깔 길이 없어진다(스토어 검색에 안 잡히므로).
+  // 넘겼을 때 반드시 들어가고, 길이 제한 안에서 살아남아야 한다.
+  it("설치 링크는 넘겼을 때만 들어가고 길이 제한 안에서 살아남는다", () => {
+    const link = "▶ 복권명당 받기: https://play.google.com/store/apps/details?id=com.gzc.lottomap";
+    const withLink = formatThreadPost(games, { drawNo: 1244, installLink: link });
+    expect(withLink).toContain(link);
+    expect(withLink.length).toBeLessThanOrEqual(THREAD_MAX_CHARS);
+
+    expect(formatThreadPost(games, { drawNo: 1244 })).not.toContain("play.google.com");
+  });
+
   it("결과 글도 500자를 넘지 않고 등수를 담는다", () => {
     const results = checkBandGames(games, games[0].numbers, 45);
     const post = formatResultPost(results, { drawNo: 1244, winningNumbers: games[0].numbers, bonusNumber: 45 });

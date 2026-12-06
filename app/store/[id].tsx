@@ -30,6 +30,8 @@ import { useSelectedStores } from "@/features/geofencing/useSelectedStores";
 import { useGeofencing } from "@/features/geofencing/useGeofencing";
 import { GEOFENCE_FREE_TIER_MAX } from "@/constants/config";
 import { formatPhoneNumber } from "@/utils/formatPhoneNumber";
+import { logEvent } from "@/lib/analytics";
+import { INSTALL_LINK_LINE } from "@/lib/appStoreLink";
 import type { StoreWinningRow } from "@/types/database.types";
 import { colors, spacing, radius, cardShadow, numericFont } from "@/constants/theme";
 
@@ -172,8 +174,10 @@ export default function StoreDetailScreen() {
 
   const handleShare = useCallback(() => {
     if (!stats) return;
+    logEvent("store_share");
+    // "확인하세요"라고만 쓰면 받은 사람이 어디서 확인할지 알 수 없다 - 링크가 통로다.
     Share.share({
-      message: `${stats.name}\n${stats.address}\n\n복권명당에서 확인하세요 🍀`,
+      message: `${stats.name}\n${stats.address}\n\n복권명당에서 확인하세요 🍀\n${INSTALL_LINK_LINE}`,
     });
   }, [stats]);
 

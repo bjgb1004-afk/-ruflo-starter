@@ -248,13 +248,21 @@ function fitToLimit(head: string[], body: string[], tail: string[], limit: numbe
  */
 export function formatThreadPost(
   games: readonly BandGame[],
-  options: { dateKey?: string; drawNo?: number } = {},
+  options: { dateKey?: string; drawNo?: number; installLink?: string } = {},
 ): string {
-  const { dateKey, drawNo } = options;
+  const { dateKey, drawNo, installLink } = options;
   const title = drawNo ? `${drawNo}회 번호대 분석 5게임` : "오늘의 번호대 분석 5게임";
   const head = [dateKey ? `${title} (${dateKey})` : title, ""];
   const body = games.map((g, i) => `${LETTERS[i]} ${joinNumbers(g.numbers)} | ${g.bandPattern} | 저고 ${g.lowHighRatio}`);
-  const tail = ["", "구간 분포와 저고 비율을 맞춰 뽑은 번호예요.", "#로또 #번호생성 #번호대분석"];
+  // 설치 링크는 tail에 둔다 - fitToLimit이 tail은 항상 남기고 게임 줄부터 버리므로,
+  // 글이 길어져도 "어디서 받나"가 먼저 잘리는 일이 없다. 주소를 여기 적지 않고 받는 것은
+  // 위 머리말의 "다른 파일을 import하지 않는다" 규칙 때문이다 - 넘기지 않으면 그냥 빠진다.
+  const tail = [
+    "",
+    "구간 분포와 저고 비율을 맞춰 뽑은 번호예요.",
+    ...(installLink ? [installLink] : []),
+    "#로또 #번호생성 #번호대분석",
+  ];
   return fitToLimit(head, body, tail, THREAD_MAX_CHARS);
 }
 
