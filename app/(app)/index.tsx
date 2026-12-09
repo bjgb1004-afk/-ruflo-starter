@@ -11,7 +11,6 @@ import { VaultDrawCard } from "@/features/mylotto/components/VaultDrawCard";
 import { computeHomeResult, nextDrawLabel, type HomeResult } from "@/features/mylotto/homeResult";
 import { groupTicketsByDraw, type TicketGroup } from "@/features/mylotto/groupTickets";
 import { useMyLottoTickets } from "@/features/mylotto/useMyLottoTickets";
-import { NotificationPermissionCard } from "@/features/notifications/components/NotificationPermissionCard";
 import { colors, spacing, radius, cardShadow, numericFont } from "@/constants/theme";
 
 // 홈에 미리 보여줄 회차 수. 전부 펼치면 보관함 화면(/mylotto)과 같아져서 홈이 끝없이 길어진다.
@@ -222,14 +221,13 @@ export default function HomeScreen() {
         </View>
 
         {previewGroups.length === 0 ? (
-          // 용지가 없는 사람에게 다음 행동을 주는 자리. 카드는 알림 권한이 없을 때만
-          // 스스로 나타나고, 그 외에는 null을 돌려줘 아래 안내만 남는다.
-          <>
-            <NotificationPermissionCard />
-            <View style={styles.vaultEmpty}>
-              <Text style={styles.vaultEmptyText}>QR을 찍으면 여기에 쌓여요</Text>
-            </View>
-          </>
+          // 알림 권한 카드는 여기 없다 - 2026-12-09부터 "번호를 처음 저장한 순간"에
+          // 모달로 뜨도록 트리거를 옮겼다(FirstSaveNotificationPrompt, app/_layout.tsx).
+          // 빈 보관함은 아직 아무 가치도 못 본 시점이라 그때 권한부터 묻는 전환율이
+          // 낮았다(19%, 2026-12-09 Firebase 실측).
+          <View style={styles.vaultEmpty}>
+            <Text style={styles.vaultEmptyText}>QR을 찍으면 여기에 쌓여요</Text>
+          </View>
         ) : (
           previewGroups.map((group) => (
             <VaultDrawCard
