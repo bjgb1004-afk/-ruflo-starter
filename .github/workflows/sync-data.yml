@@ -154,6 +154,7 @@ jobs:
       # 없는 lottorich로 최근 회차의 빈 자리를 매주 메운다. "늘어날 때만 반영"이라 이미 들어간
       # 공식 데이터를 깎지 않는다.
       - name: ♻️ 최근 회차 배출점 자동 보정
+        if: ${{ !cancelled() }}
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -175,7 +176,13 @@ jobs:
           cd ${{ env.WORKING_DIR }}
           npm run ingest:purchase-methods -- --recent=30
 
+      # 아래 두 단계는 Supabase에 이미 들어간 데이터만 읽고 쓴다 - 위의 외부 사이트
+      # 긁어오기(배출점 보강/보정)가 죽든 말든 돌아야 할 일이다. 2026-11-06에 알림 단계가
+      # 같은 이유로 통째로 날아가 !cancelled()를 붙였는데, 그때 이 뒤의 단계들에는 안
+      # 붙여서 2026-12-12에 똑같이 당했다(lottorich가 6번 다 떨궈 winstore-master가 죽자
+      # 1254회 앱 성적표가 하루 넘게 안 떴다). 실패 표시는 그대로 남기고 뒷일만 진행시킨다.
       - name: 🏆 명당 랭킹 재계산
+        if: ${{ !cancelled() }}
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -186,6 +193,7 @@ jobs:
           echo "✅ Step 4 완료"
 
       - name: 📊 생성 번호 성적 집계
+        if: ${{ !cancelled() }}
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
