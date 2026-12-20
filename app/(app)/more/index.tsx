@@ -21,13 +21,16 @@ interface MoreMenuItem {
 // 안 눌린다.
 // 번호 생성기는 2026-12-05부터 홈에도 카드로 올라가 있지만 여기서도 빼지 않았다 - 지도와
 // 달리 이미 한 주 동안 여기서만 갈 수 있었어서, 빼면 여기서 찾던 사람이 길을 잃는다.
+// 순서는 2026-12-06 Firebase 실측(홈 방문 129명 중 도달 인원)으로 많이 쓰는 순 -
+// 생성기 43명 > 랭킹 42명 > 놓친당첨금·회차현황 37명 > 스피또 28명. 즐겨찾기·설정은
+// 측정한 적 없어 맨 아래에 둔다.
 const MENU_ITEMS: MoreMenuItem[] = [
+  { key: "generator", emoji: "🎲", label: "천재들의 한수", sub: "번호 자동 생성 · 보관함에 저장", href: "/more/generator" },
   { key: "ranking", emoji: "🏆", label: "명당 랭킹", sub: "1등 많이 나온 판매점 순위", href: "/ranking" },
-  { key: "stats", emoji: "📊", label: "회차별 당첨현황", sub: "지난 회차 골라서 조회", href: "/more/stats" },
   { key: "replay", emoji: "💸", label: "놓친 당첨금", sub: "내 번호로 지난 회차 대입", href: "/replay" },
+  { key: "stats", emoji: "📊", label: "회차별 당첨현황", sub: "지난 회차 골라서 조회", href: "/more/stats" },
   { key: "spitto", emoji: "🎫", label: "스피또 현황", sub: "남은 1등 · 지급 마감일", href: "/more/spitto" },
   { key: "favorites", emoji: "⭐", label: "즐겨찾기", sub: "저장해둔 판매점", href: "/more/favorites" },
-  { key: "generator", emoji: "🎲", label: "천재들의 한수", sub: "번호 자동 생성 · 보관함에 저장", href: "/more/generator" },
   { key: "settings", emoji: "⚙️", label: "앱 설정", href: "/more/settings" },
 ];
 
