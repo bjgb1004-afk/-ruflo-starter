@@ -51,6 +51,8 @@ import {
 } from "@/features/backtest/pascal";
 import { seededRng } from "@/features/backtest/engine";
 import { KOREA_LOTTO_6_45 } from "@/features/backtest/types";
+import { useAuth } from "@/features/auth/useAuth";
+import { ADMIN_EMAILS } from "@/constants/config";
 import { BirthForm } from "@/features/saju/components/BirthForm";
 import { useBirthProfile } from "@/features/saju/useBirthProfile";
 import { useSajuDaily } from "@/features/saju/useSajuDaily";
@@ -78,8 +80,11 @@ type Mode = "band" | "analysis" | "saju";
 const MODES: readonly { id: Mode; label: string }[] = [
   { id: "analysis", label: "천재들의 한수" },
   { id: "band", label: "번호대 분석" },
-  { id: "saju", label: "내 사주" },
 ];
+
+// 내 사주는 아직 관리자만 본다. 생일을 받는 첫 기능이라 실기기에서 직접 써보고 열기로 했다
+// (더보기 메뉴의 "관리자" 줄과 같은 판정 - 앱 설정에서 마스터키로 로그인한 계정만).
+const SAJU_MODE: { id: Mode; label: string } = { id: "saju", label: "내 사주" };
 
 export default function GeneratorScreen() {
   const { breakpoint } = useResponsive();
@@ -87,6 +92,10 @@ export default function GeneratorScreen() {
   const insets = useSafeAreaInsets();
   const drawNo = useMemo(() => upcomingDrawNo(), []);
   const [mode, setMode] = useState<Mode>("analysis");
+
+  const userEmail = useAuth((s) => s.user?.email);
+  const isAdmin = useMemo(() => !!userEmail && ADMIN_EMAILS.includes(userEmail), [userEmail]);
+  const modes = useMemo(() => (isAdmin ? [...MODES, SAJU_MODE] : MODES), [isAdmin]);
 
   return (
     <ScrollView
@@ -97,7 +106,7 @@ export default function GeneratorScreen() {
       <LivePopularity drawNo={drawNo} />
 
       <View style={styles.tabs}>
-        {MODES.map((m) => {
+        {modes.map((m) => {
           const active = m.id === mode;
           return (
             <Pressable
@@ -115,7 +124,9 @@ export default function GeneratorScreen() {
 
       {mode === "band" && <BandSection drawNo={drawNo} breakpoint={breakpoint} />}
       {mode === "analysis" && <AnalysisSection drawNo={drawNo} breakpoint={breakpoint} />}
-      {mode === "saju" && <SajuSection drawNo={drawNo} breakpoint={breakpoint} />}
+      {/* 관리자가 아닌데 "saju"가 남아 있을 수는 없지만(탭이 안 보이면 고를 수도 없다),
+          관리자 로그인을 푼 뒤에도 탭 상태가 남아 있으면 화면이 그대로 떠 있게 된다. */}
+      {mode === "saju" && isAdmin && <SajuSection drawNo={drawNo} breakpoint={breakpoint} />}
     </ScrollView>
   );
 }
