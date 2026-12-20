@@ -14,6 +14,10 @@ export const MATH_CHIPS: Record<string, string> = {
 // 그대로 돌려준다(새 코너를 추가하고 이 함수를 깜빡해도 숫자는 보여야 한다).
 export function sourceLabel(source: string): string {
   if (source === BAND_SOURCE) return "번호대 분석";
+  // 사주 코너만 사람마다 번호가 다르다(다른 코너는 전원이 같은 번호를 본다). 게임 수가
+  // 쓴 사람 수에 비례해 늘어나므로 성적표에서 코너끼리 게임 수를 견주면 안 된다 -
+  // 그래서 이름에 "내 번호"를 붙여 성격이 다르다는 걸 드러낸다.
+  if (source === "saju") return "내 사주 번호";
   const [kind, id] = source.split(":");
   if (kind === "genius") return `천재들의 한수 · ${GENIUSES.find((g) => g.id === id)?.name ?? id}`;
   if (kind === "math") return `수학 분석 · ${MATH_CHIPS[id] ?? id}`;

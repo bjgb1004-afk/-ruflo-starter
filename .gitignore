@@ -1,5 +1,7 @@
 node_modules/
-.expo/
+# .expo/ 하나가 아니라 .expo* 전부 - `expo export --output-dir .expo-check` 처럼 번들
+# 크기를 재보려고 뽑는 임시 산출물이 깃 상태를 더럽히지 않게 한다.
+.expo*/
 dist/
 web-build/
 *.log

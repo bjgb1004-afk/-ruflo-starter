@@ -51,6 +51,12 @@ import {
 } from "@/features/backtest/pascal";
 import { seededRng } from "@/features/backtest/engine";
 import { KOREA_LOTTO_6_45 } from "@/features/backtest/types";
+import { BirthForm } from "@/features/saju/components/BirthForm";
+import { useBirthProfile } from "@/features/saju/useBirthProfile";
+import { useSajuDaily } from "@/features/saju/useSajuDaily";
+import { birthKeyOf, chartOf, drawSajuNumbers, type SajuDraw } from "@/features/saju/sajuNumbers";
+import { analyzeElements } from "@/features/saju/engine/elements";
+import { ELEMENT_HANJA, pillarText } from "@/features/saju/engine/ganzhi";
 
 // 광고를 봐야 하는 버튼인지에 따라 문구가 달라진다. 유저가 누르기 전에 알아야 한다 -
 // 누르고 나서 광고가 뜨면 속은 기분이 든다(AdMob 정책도 유저가 고르게 하라고 요구한다).
@@ -65,13 +71,14 @@ function drawNotice(permission: DrawPermission): string | null {
   return null;
 }
 
-type Mode = "band" | "analysis";
+type Mode = "band" | "analysis" | "saju";
 
 // 탭이 한 줄에 들어가야 한다. 분석법 이름(아르키메데스·피보나치)은 탭이 아니라 탭 안의
 // 칩으로 고른다 - 분석법이 늘어도 탭 줄이 밀리지 않는다.
 const MODES: readonly { id: Mode; label: string }[] = [
   { id: "analysis", label: "천재들의 한수" },
   { id: "band", label: "번호대 분석" },
+  { id: "saju", label: "내 사주" },
 ];
 
 export default function GeneratorScreen() {
@@ -108,6 +115,7 @@ export default function GeneratorScreen() {
 
       {mode === "band" && <BandSection drawNo={drawNo} breakpoint={breakpoint} />}
       {mode === "analysis" && <AnalysisSection drawNo={drawNo} breakpoint={breakpoint} />}
+      {mode === "saju" && <SajuSection drawNo={drawNo} breakpoint={breakpoint} />}
     </ScrollView>
   );
 }
@@ -272,6 +280,198 @@ function BandSection({ drawNo, breakpoint }: { drawNo: number; breakpoint: "smal
   );
 }
 
+// ---------- 내 사주 ----------
+
+// 다른 두 코너와 결정적으로 다른 점: **사람마다 번호가 다르다.** 천재들의 한수·번호대는
+// 전원이 같은 번호를 보지만 여기는 생일이 씨앗에 들어간다. 그리고 **매일 바뀐다** -
+// 일진(그날 간지)이 매일 바뀌기 때문이고, 그래서 매일 다시 올 이유가 된다.
+//
+// 번호를 보여주기 전에 원국(사주 네 기둥·오행)을 먼저 깐다. "이건 네 사주다"를 먼저
+// 박아야 뒤의 번호가 내 얘기로 읽힌다. **가짜 로딩은 쓰지 않는다** - 계산은 즉시 끝나고,
+// 여기 적히는 건 전부 실제 계산값이다. 기다림을 지어내 광고를 끼우는 건 하지 않기로 했다
+// (경쟁앱 점신이 그렇게 한다. 체류를 늘려도 우리 배너는 루트 한 곳이라 노출이 안 는다).
+const SAJU_SOURCE = "saju";
+
+function SajuSection({ drawNo, breakpoint }: { drawNo: number; breakpoint: "small" | "medium" | "large" }) {
+  const dateKey = useMemo(() => kstDateKey(), []);
+  const birth = useBirthProfile((s) => s.birth);
+  const setBirth = useBirthProfile((s) => s.setBirth);
+  const daily = useSajuDaily();
+  const addTickets = useMyLottoTickets((s) => s.addTickets);
+  const credits = useDrawCredits();
+  const [drawing, setDrawing] = useState(false);
+
+  // 생일이 안 바뀌면 원국도 안 바뀐다 - 태어난 순간으로 고정이라 매번 다시 셀 이유가 없다.
+  const chart = useMemo(() => (birth ? chartOf(birth) : null), [birth]);
+  const birthKey = useMemo(() => (birth ? birthKeyOf(birth) : ""), [birth]);
+  const profile = useMemo(() => (chart ? analyzeElements(chart) : null), [chart]);
+
+  const { nth } = daily.today(dateKey);
+
+  // 오늘 뽑은 조합 전부(0번째부터 nth번째까지). 다시 뽑아도 앞의 것이 사라지지 않는다 -
+  // 다른 코너와 같은 동작이고, 저장할 때 한꺼번에 넣을 수 있다.
+  const draws: SajuDraw[] = useMemo(() => {
+    if (!chart) return [];
+    return Array.from({ length: nth + 1 }, (_, i) => drawSajuNumbers(chart, dateKey, birthKey, i));
+  }, [chart, dateKey, birthKey, nth]);
+
+  // 성적표 집계. 늘어난 만큼만 보낸다 - 앱을 다시 열어도 같은 번호를 또 세지 않는다
+  // (저장소가 "오늘 몇 개까지 보냈는지"를 폰에 기억한다).
+  useEffect(() => {
+    if (draws.length === 0) return;
+    const fresh = useSajuDaily.getState().markRecorded(dateKey, draws.length);
+    if (fresh <= 0) return;
+    const games = draws.slice(draws.length - fresh).map((d) => d.numbers);
+    recordGeneratedTickets(SAJU_SOURCE, drawNo, games);
+    logEvent("number_generate", { source: SAJU_SOURCE, game_count: games.length });
+  }, [draws, drawNo, dateKey]);
+
+  const reroll = useCallback(async () => {
+    if (drawing) return;
+    setDrawing(true);
+    try {
+      const permission = await requestDraw(SAJU_SOURCE, drawNo);
+      useSajuDaily.getState().redraw(dateKey);
+      const notice = drawNotice(permission);
+      if (notice) Alert.alert("한 조합 더 뽑았어요", notice);
+    } finally {
+      setDrawing(false);
+    }
+  }, [drawing, drawNo, dateKey]);
+
+  const share = useCallback(async () => {
+    logEvent("generator_share", { source: SAJU_SOURCE });
+    const lines = draws.map((d, i) => `${i + 1}. ${d.numbers.join(", ")}`).join("\n");
+    await Share.share({
+      message: `${drawNo}회 내 사주 번호 (${dateKey})\n${lines}\n\n${draws[0]?.reason ?? ""}\n${INSTALL_LINK_LINE}`,
+    });
+  }, [draws, drawNo, dateKey]);
+
+  const save = useCallback(() => {
+    const added = addTickets(
+      draws.map((d) => ({ drawNo, numbers: d.numbers, purchaseType: null, purchased: false })),
+      "generator-saju",
+    );
+    if (added.length > 0) {
+      scheduleDrawReminder(drawNo).catch((err) => reportError(err, "generator-reminder"));
+      registerResultPushSubscription(
+        drawNo,
+        added.map((numbers) => ({ numbers, type: null })),
+        false,
+      );
+    }
+    Alert.alert(
+      added.length > 0 ? "보관함에 저장했어요" : "이미 보관함에 있어요",
+      added.length > 0
+        ? `${drawNo}회 ${added.length}게임을 보관함에 넣었어요. 추첨 후 결과를 알림으로 알려드려요.`
+        : `${drawNo}회에 같은 번호가 이미 저장돼 있어요.`,
+    );
+  }, [addTickets, draws, drawNo]);
+
+  if (!birth || !chart || !profile) {
+    return (
+      <>
+        <View style={styles.header}>
+          <Text style={[styles.title, { fontSize: getResponsiveFontSize(20, breakpoint) }]}>내 사주 번호</Text>
+          <Text style={styles.subtitle}>
+            생일을 한 번만 넣으면, 그날 기운에 맞춘 번호를 매일 뽑아드려요. 사람마다 다르고 날마다 달라요.
+          </Text>
+        </View>
+        <BirthForm onSubmit={setBirth} />
+      </>
+    );
+  }
+
+  const today = draws[0];
+
+  return (
+    <>
+      <View style={styles.header}>
+        <Text style={[styles.title, { fontSize: getResponsiveFontSize(20, breakpoint) }]}>
+          {drawNo}회 내 사주 번호
+        </Text>
+        <Text style={styles.subtitle}>
+          오늘({dateKey}) 일진은 {today.dayPillar}일이에요. 이 기운으로 뽑은 번호예요.
+        </Text>
+      </View>
+
+      {/* 번호보다 먼저 "이건 네 사주다"를 깐다. 전부 실제 계산값이다. */}
+      <View style={styles.card}>
+        <Text style={styles.method}>내 사주</Text>
+        <View style={styles.sajuPillars}>
+          {[
+            { label: "년", pillar: pillarText(chart.year) },
+            { label: "월", pillar: pillarText(chart.month) },
+            { label: "일", pillar: pillarText(chart.day) },
+            { label: "시", pillar: chart.hour ? pillarText(chart.hour) : "모름" },
+          ].map((p) => (
+            <View key={p.label} style={styles.sajuPillar}>
+              <Text style={styles.sajuPillarLabel}>{p.label}</Text>
+              <Text style={styles.sajuPillarValue}>{p.pillar}</Text>
+            </View>
+          ))}
+        </View>
+        {!chart.timeKnown && (
+          <Text style={styles.sajuNote}>태어난 시간을 몰라 년·월·일 세 기둥으로 봤어요.</Text>
+        )}
+        <Text style={styles.sajuLine}>
+          오행 {(["목", "화", "토", "금", "수"] as const).map((e) => `${e}${Math.round(profile.scores[e])}`).join(" · ")}
+        </Text>
+        <Text style={styles.sajuLine}>
+          당신에게 필요한 기운은 <Text style={styles.sajuStrong}>{profile.favorable}({ELEMENT_HANJA[profile.favorable]})</Text>
+          이에요. 이 기운의 번호를 더 많이 담았어요.
+        </Text>
+      </View>
+
+      <View style={styles.card}>
+        <View style={styles.sajuTodayRow}>
+          <Text style={styles.sajuGrade}>{today.grade}</Text>
+          <Text style={styles.sajuScore}>{today.score}점</Text>
+        </View>
+        <Text style={styles.sajuReason}>{today.reason}</Text>
+
+        {draws.map((d, i) => (
+          <View key={d.numbers.join(",")} style={styles.bandGame}>
+            <View style={styles.gameRow}>
+              <Text style={styles.letter}>{i + 1}</Text>
+              <View style={styles.balls}>
+                {d.numbers.map((n) => (
+                  <LottoBall key={n} number={n} size="small" />
+                ))}
+              </View>
+            </View>
+          </View>
+        ))}
+        {/* 토요일 추첨이 끝난 뒤에 열면 같은 번호라도 다음 회차용이 된다 - 어느 추첨인지
+            적어두지 않으면 헷갈린다. */}
+        <Text style={styles.sajuDrawNote}>{drawNo}회 추첨에 쓸 번호예요.</Text>
+      </View>
+
+      <GeneratorActions
+        drawn={draws.length}
+        drawing={drawing}
+        drawLabel={drawing ? "잠시만요…" : drawButtonLabel("한 조합 더", needsAdForDraw(credits, SAJU_SOURCE, drawNo))}
+        onDraw={reroll}
+        onSave={save}
+        onShare={share}
+        promoteAfter={1}
+      />
+
+      <Pressable
+        style={styles.sajuEdit}
+        onPress={() => useBirthProfile.getState().clearBirth()}
+        accessibilityRole="button"
+      >
+        <Text style={styles.sajuEditText}>생일 다시 넣기</Text>
+      </Pressable>
+
+      <Text style={styles.disclaimer}>
+        사주로 고른 번호예요. 당첨 확률을 높여주지는 않아요 — 모든 조합은 똑같이 814만분의 1이에요.
+      </Text>
+    </>
+  );
+}
+
 // ---------- 천재들의 한수 (아르키메데스 / 피보나치) ----------
 
 // 뽑기·저장·보내기 세 버튼. 두 모드가 글자만 다르고 모양이 같아서 한 곳에 모았다.
@@ -288,6 +488,7 @@ function GeneratorActions({
   onDraw,
   onSave,
   onShare,
+  promoteAfter = GAMES_PER_SET,
 }: {
   /** 지금까지 뽑은 게임 수. 기본 한 벌보다 많으면 한 번 이상 더 뽑았다는 뜻이다. */
   drawn: number;
@@ -296,8 +497,14 @@ function GeneratorActions({
   onDraw: () => void;
   onSave: () => void;
   onShare: () => void;
+  /**
+   * 몇 게임을 넘으면 저장을 주 버튼으로 올릴지. 기본은 한 벌(5게임)이다.
+   * 사주 코너는 하루 한 게임씩 쌓이므로 1을 넘긴다 - 5로 두면 닷새를 기다려야 저장이
+   * 앞으로 나온다.
+   */
+  promoteAfter?: number;
 }) {
-  const savePromoted = drawn > GAMES_PER_SET;
+  const savePromoted = drawn > promoteAfter;
 
   const drawButton = (
     <Pressable
@@ -865,6 +1072,27 @@ const styles = StyleSheet.create({
   bandMeta: { fontSize: 11, color: colors.textMuted, marginLeft: 32 },
   letter: { width: 16, fontSize: 15, fontWeight: "700", color: colors.textSecondary },
   balls: { flexDirection: "row", flexWrap: "wrap", gap: 6, flex: 1 },
+  // ---------- 내 사주 ----------
+  sajuPillars: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.xs },
+  sajuPillar: {
+    flex: 1,
+    alignItems: "center",
+    paddingVertical: spacing.sm,
+    borderRadius: radius.sm,
+    backgroundColor: colors.background,
+  },
+  sajuPillarLabel: { fontSize: 11, color: colors.textMuted },
+  sajuPillarValue: { fontSize: 16, fontWeight: "700", color: colors.textPrimary },
+  sajuNote: { fontSize: 11, color: colors.textMuted, marginTop: spacing.xs },
+  sajuLine: { fontSize: 13, lineHeight: 20, color: colors.textSecondary, marginTop: spacing.xs },
+  sajuStrong: { fontWeight: "700", color: colors.primary },
+  sajuTodayRow: { flexDirection: "row", alignItems: "baseline", gap: spacing.sm },
+  sajuGrade: { fontSize: 18, fontWeight: "700", color: colors.textPrimary },
+  sajuScore: { fontSize: 14, color: colors.textSecondary },
+  sajuReason: { fontSize: 14, lineHeight: 21, color: colors.textPrimary, marginBottom: spacing.sm },
+  sajuDrawNote: { fontSize: 12, color: colors.textMuted, marginTop: spacing.xs },
+  sajuEdit: { alignSelf: "center", paddingVertical: spacing.sm, paddingHorizontal: spacing.lg },
+  sajuEditText: { fontSize: 13, color: colors.textMuted, textDecorationLine: "underline" },
   disclaimer: {
     fontSize: 12,
     lineHeight: 18,
