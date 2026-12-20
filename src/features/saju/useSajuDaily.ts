@@ -21,58 +21,69 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 // (사주 번호는 매일 바뀌고 회차는 주 1회 바뀐다).
 
 export interface SajuDailyState {
-  /** 이 상태가 어느 날 것인지. "2026-12-20" 꼴(KST). */
-  dateKey: string;
+  /**
+   * 이 상태가 **어느 날 · 누구 것**인지. `"2026-12-20|양력|1988-5-17|…"` 꼴로,
+   * 날짜(KST)와 생일을 합쳐 호출부가 만든다.
+   *
+   * **생일이 들어가야 한다.** 날짜만 보면 생일을 고친 뒤에도 회수가 남아서, 새 사주로
+   * 들어가자마자 번호가 여러 개 한꺼번에 뜬다(2026-12-21 실기기에서 나온 버그 -
+   * "시간을 넣고 다시 했는데 바로 번호 2개가 나온다"). 생일이 바뀌면 다른 사주이므로
+   * 회수도 집계한 개수도 처음부터다.
+   */
+  scopeKey: string;
   /** 오늘 뽑은 회수. 0이 처음이다(= 조합 1개). */
   nth: number;
   /** 오늘 집계로 보낸 조합 개수. */
   recordedCount: number;
-  /** 오늘 상태를 읽는다. 날짜가 바뀌었으면 비우고 처음 값을 준다. */
-  today: (dateKey: string) => { nth: number; recordedCount: number };
+  /** 지금 상태를 읽는다. 날짜나 생일이 바뀌었으면 비우고 처음 값을 준다. */
+  today: (scopeKey: string) => { nth: number; recordedCount: number };
   /** 다시 뽑기. 회수를 하나 올리고 올라간 값을 준다. */
-  redraw: (dateKey: string) => number;
+  redraw: (scopeKey: string) => number;
   /**
-   * 오늘 `count`개까지 보냈다고 표시하고, **이번에 새로 보내야 할 개수**를 준다.
+   * `count`개까지 보냈다고 표시하고, **이번에 새로 보내야 할 개수**를 준다.
    * 이미 그만큼 보냈으면 0이다(= 보내지 말 것).
    */
-  markRecorded: (dateKey: string, count: number) => number;
+  markRecorded: (scopeKey: string, count: number) => number;
 }
 
 export const useSajuDaily = create<SajuDailyState>()(
   persist(
     (set, get) => ({
-      dateKey: "",
+      scopeKey: "",
       nth: 0,
       recordedCount: 0,
 
-      today: (dateKey) => {
+      today: (scopeKey) => {
         const s = get();
-        if (s.dateKey !== dateKey) return { nth: 0, recordedCount: 0 };
+        if (s.scopeKey !== scopeKey) return { nth: 0, recordedCount: 0 };
         return { nth: s.nth, recordedCount: s.recordedCount };
       },
 
-      redraw: (dateKey) => {
+      redraw: (scopeKey) => {
         const s = get();
-        // 날짜가 바뀌었으면 어제 회수도 어제 보낸 개수도 이어받지 않는다.
-        const sameDay = s.dateKey === dateKey;
-        const nth = sameDay ? s.nth + 1 : 1;
-        set({ dateKey, nth, recordedCount: sameDay ? s.recordedCount : 0 });
+        // 날짜나 생일이 바뀌었으면 앞의 회수도 보낸 개수도 이어받지 않는다.
+        const same = s.scopeKey === scopeKey;
+        const nth = same ? s.nth + 1 : 1;
+        set({ scopeKey, nth, recordedCount: same ? s.recordedCount : 0 });
         return nth;
       },
 
-      markRecorded: (dateKey, count) => {
+      markRecorded: (scopeKey, count) => {
         const s = get();
-        const already = s.dateKey === dateKey ? s.recordedCount : 0;
+        const same = s.scopeKey === scopeKey;
+        const already = same ? s.recordedCount : 0;
         const fresh = count - already;
         if (fresh <= 0) return 0;
-        set({ dateKey, nth: s.dateKey === dateKey ? s.nth : 0, recordedCount: count });
+        set({ scopeKey, nth: same ? s.nth : 0, recordedCount: count });
         return fresh;
       },
     }),
     {
       name: "saju-daily",
       storage: createJSONStorage(() => AsyncStorage),
-      version: 1,
+      // 2: dateKey(날짜만) → scopeKey(날짜+생일). 옛 값을 그대로 두면 안 쓰는 dateKey가
+      // 남으므로 버린다 - 버려도 잃는 건 "오늘 몇 번 뽑았나"뿐이다.
+      version: 2,
     },
   ),
 );

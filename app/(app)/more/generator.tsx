@@ -317,7 +317,10 @@ function SajuSection({ drawNo, breakpoint }: { drawNo: number; breakpoint: "smal
   const birthKey = useMemo(() => (birth ? birthKeyOf(birth) : ""), [birth]);
   const profile = useMemo(() => (chart ? analyzeElements(chart) : null), [chart]);
 
-  const { nth } = daily.today(dateKey);
+  // "오늘 몇 번 뽑았나"는 날짜 **그리고 생일**로 묶는다. 날짜만으로 묶으면 생일을 고친
+  // 뒤에도 회수가 남아서 새 사주로 들어가자마자 번호가 여러 개 뜬다(2026-12-21 실기기 버그).
+  const scopeKey = useMemo(() => `${dateKey}|${birthKey}`, [dateKey, birthKey]);
+  const { nth } = daily.today(scopeKey);
 
   // 오늘 뽑은 조합 전부(0번째부터 nth번째까지). 다시 뽑아도 앞의 것이 사라지지 않는다 -
   // 다른 코너와 같은 동작이고, 저장할 때 한꺼번에 넣을 수 있다.
@@ -330,25 +333,25 @@ function SajuSection({ drawNo, breakpoint }: { drawNo: number; breakpoint: "smal
   // (저장소가 "오늘 몇 개까지 보냈는지"를 폰에 기억한다).
   useEffect(() => {
     if (draws.length === 0) return;
-    const fresh = useSajuDaily.getState().markRecorded(dateKey, draws.length);
+    const fresh = useSajuDaily.getState().markRecorded(scopeKey, draws.length);
     if (fresh <= 0) return;
     const games = draws.slice(draws.length - fresh).map((d) => d.numbers);
     recordGeneratedTickets(SAJU_SOURCE, drawNo, games);
     logEvent("number_generate", { source: SAJU_SOURCE, game_count: games.length });
-  }, [draws, drawNo, dateKey]);
+  }, [draws, drawNo, scopeKey]);
 
   const reroll = useCallback(async () => {
     if (drawing) return;
     setDrawing(true);
     try {
       const permission = await requestDraw(SAJU_SOURCE, drawNo);
-      useSajuDaily.getState().redraw(dateKey);
+      useSajuDaily.getState().redraw(scopeKey);
       const notice = drawNotice(permission);
       if (notice) Alert.alert("한 조합 더 뽑았어요", notice);
     } finally {
       setDrawing(false);
     }
-  }, [drawing, drawNo, dateKey]);
+  }, [drawing, drawNo, scopeKey]);
 
   const share = useCallback(async () => {
     logEvent("generator_share", { source: SAJU_SOURCE });
@@ -1102,8 +1105,19 @@ const styles = StyleSheet.create({
   sajuScore: { fontSize: 14, color: colors.textSecondary },
   sajuReason: { fontSize: 14, lineHeight: 21, color: colors.textPrimary, marginBottom: spacing.sm },
   sajuDrawNote: { fontSize: 12, color: colors.textMuted, marginTop: spacing.xs },
-  sajuEdit: { alignSelf: "center", paddingVertical: spacing.sm, paddingHorizontal: spacing.lg },
-  sajuEditText: { fontSize: 13, color: colors.textMuted, textDecorationLine: "underline" },
+  // 흐린 회색 밑줄 글자는 눌러도 되는 자리로 안 읽힌다(2026-12-21 실기기 지적).
+  // 테두리를 줘서 버튼으로 보이게 하고 글자색도 올린다 - ≡ 버튼을 고친 것과 같은 이유다.
+  sajuEdit: {
+    alignSelf: "center",
+    marginTop: spacing.sm,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  sajuEditText: { fontSize: 14, fontWeight: "600", color: colors.textSecondary },
   disclaimer: {
     fontSize: 12,
     lineHeight: 18,

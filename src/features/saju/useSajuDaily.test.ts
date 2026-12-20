@@ -1,13 +1,18 @@
 import { useSajuDaily } from "./useSajuDaily";
 
-// 날짜가 넘어갈 때 비우는 자리가 세 군데(today/redraw/markRecorded)라 한 군데만
-// 빠뜨려도 "어제 회수를 이어받는다"거나 "오늘 집계를 영영 못 보낸다"가 된다.
+// 비우는 자리가 세 군데(today/redraw/markRecorded)라 한 군데만 빠뜨려도 "어제 회수를
+// 이어받는다"거나 "오늘 집계를 영영 못 보낸다"가 된다.
+//
+// 열쇠는 날짜 **그리고 생일**이다. 날짜만 보면 생일을 고친 뒤에도 회수가 남아서 새 사주로
+// 들어가자마자 번호가 여러 개 뜬다(2026-12-21 실기기에서 나온 버그).
 
-const 어제 = "2026-12-19";
-const 오늘 = "2026-12-20";
+const 어제 = "2026-12-19|양력|1988-5-17|평|시간모름|남";
+const 오늘 = "2026-12-20|양력|1988-5-17|평|시간모름|남";
+/** 같은 날인데 태어난 시간만 넣은 경우. 실기기 버그가 난 바로 그 상황이다. */
+const 오늘_시간넣음 = "2026-12-20|양력|1988-5-17|평|9:0|남";
 
 beforeEach(() => {
-  useSajuDaily.setState({ dateKey: "", nth: 0, recordedCount: 0 });
+  useSajuDaily.setState({ scopeKey: "", nth: 0, recordedCount: 0 });
 });
 
 describe("처음 열었을 때", () => {
@@ -58,6 +63,20 @@ describe("날짜가 넘어가면", () => {
     expect(useSajuDaily.getState().markRecorded(어제, 1)).toBe(1);
     expect(useSajuDaily.getState().today(오늘).recordedCount).toBe(0);
     expect(useSajuDaily.getState().markRecorded(오늘, 1)).toBe(1);
+  });
+
+  it("생일을 고치면 회수가 처음부터다", () => {
+    // 실기기 버그: 시간 모름으로 뽑고 "한 조합 더"를 누른 뒤 시간을 넣었더니 번호가
+    // 바로 2개 나왔다. 회수가 남아 있어서 새 사주로 들어가자마자 nth+1개가 그려진 것.
+    useSajuDaily.getState().redraw(오늘);
+    expect(useSajuDaily.getState().today(오늘).nth).toBe(1);
+    expect(useSajuDaily.getState().today(오늘_시간넣음).nth).toBe(0);
+  });
+
+  it("생일을 고치면 집계도 처음부터다", () => {
+    // 옛 생일로 보낸 번호는 새 생일 번호와 다른 것이므로 새로 세야 한다.
+    expect(useSajuDaily.getState().markRecorded(오늘, 2)).toBe(2);
+    expect(useSajuDaily.getState().markRecorded(오늘_시간넣음, 1)).toBe(1);
   });
 
   it("어제 많이 뽑았어도 오늘 첫 번호가 묻히지 않는다", () => {
