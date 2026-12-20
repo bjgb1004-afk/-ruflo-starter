@@ -40,13 +40,17 @@ export default function MoreScreen() {
   const userEmail = useAuth((s) => s.user?.email);
   const isAdmin = useMemo(() => !!userEmail && ADMIN_EMAILS.includes(userEmail), [userEmail]);
 
-  const menuItems = useMemo(
-    () =>
-      isAdmin
-        ? [...MENU_ITEMS, { key: "admin", emoji: "🛠️", label: "관리자", href: "/admin" as Href }]
-        : MENU_ITEMS,
-    [isAdmin],
-  );
+  // 내 사주 번호는 아직 관리자만 본다. 생일을 받는 첫 기능이라 실기기에서 직접 써보고
+  // 열기로 했다. 공개할 때는 이 조건만 풀면 된다 - 자리는 생성기 바로 위가 될 것이다
+  // (날마다 바뀌는 기능이라 회차 단위 코너들보다 자주 눌린다).
+  const menuItems = useMemo(() => {
+    if (!isAdmin) return MENU_ITEMS;
+    return [
+      { key: "saju", emoji: "🔮", label: "내 사주 번호", sub: "생일로 오늘의 번호 (관리자)", href: "/more/saju" as Href },
+      ...MENU_ITEMS,
+      { key: "admin", emoji: "🛠️", label: "관리자", href: "/admin" as Href },
+    ];
+  }, [isAdmin]);
 
   const renderItem = useCallback(
     ({ item }: { item: MoreMenuItem }) => (
