@@ -58,14 +58,20 @@ export function candidateHitProbabilityAtLeast(minHits: number, candidateCount: 
 /**
  * 홀짝·저고·합계 조건을 동시에 만족하는 조합이 몇 개인지 정확히 센다.
  *
- * 8,145,060개를 전부 만들지 않고, 번호를 1부터 하나씩 더해가며 (뽑은 개수, 합계, 홀수 개수,
+ * 8,145,060개를 전부 만들지 않고, 번호를 하나씩 더해가며 (뽑은 개수, 합계, 홀수 개수,
  * 저번호 개수)별 조합 수를 누적한다 - 위 두 칸을 더해 아래 칸을 만드는 파스칼 삼각형과 같은
  * 셈이다. 연속번호·끝수 같은 "번호 사이 관계" 조건은 이 셈으로 표현할 수 없어 세지 않는다
  * (그 조건까지 켜면 실제 통과 조합은 이 값보다 적다 - 화면에서 그렇게 말해야 한다).
+ *
+ * `allowed`를 주면 그 번호들로만 센다. "최근 나온 번호 제외"처럼 쓸 수 있는 번호가 줄어드는
+ * 조건을 걸었을 때 "남은 조합이 몇 개인가"를 세는 길이다. 전수 열거(countPassingCombinations)와
+ * 달리 풀이 커도 즉시 끝나므로, 조건을 만질 때마다 다시 세어 보여줄 수 있다.
+ * 같은 번호가 두 번 들어와도 한 번만 센다 - 안 그러면 조합 수가 조용히 부풀려진다.
  */
 export function countCombinationsByShape(
   rule: LottoRule,
   filters: Pick<FilterConfig, "oddEven" | "lowHigh" | "sumRange">,
+  allowed?: readonly number[],
 ): number {
   const { maxNumber, pickCount } = rule;
   const lowMax = Math.floor(maxNumber / 2);
@@ -79,7 +85,11 @@ export function countCombinationsByShape(
   const counts = new Float64Array(size);
   counts[index(0, 0, 0, 0)] = 1;
 
-  for (let n = 1; n <= maxNumber; n++) {
+  const pool = allowed
+    ? [...new Set(allowed)].sort((a, b) => a - b)
+    : Array.from({ length: maxNumber }, (_, i) => i + 1);
+
+  for (const n of pool) {
     const isOdd = n % 2 === 1 ? 1 : 0;
     const isLow = n <= lowMax ? 1 : 0;
     // 큰 쪽부터 내려가며 갱신하면 같은 번호를 두 번 쓰지 않는다.

@@ -45,6 +45,41 @@ describe("이항계수", () => {
   });
 });
 
+// 번호를 빼고 남은 것으로만 셀 수 있어야 한다 - "최근 나온 번호 제외" 같은 조건을 걸면
+// 쓸 수 있는 번호가 줄고, 그때 "남은 조합이 몇 개인가"를 거짓 없이 말해야 한다.
+describe("쓸 수 있는 번호를 줄였을 때의 조합 수", () => {
+  const twelve = Array.from({ length: 12 }, (_, i) => i + 1);
+
+  it("풀만 주면 그 번호들로 만드는 전체 조합 수다", () => {
+    expect(countCombinationsByShape(RULE, {}, twelve)).toBe(combinations(12, 6));
+  });
+
+  it("풀 안에서 홀짝 조건까지 센다", () => {
+    // 1~12는 홀수 6개(1,3,5,7,9,11)·짝수 6개다. 3:3이면 C(6,3) × C(6,3).
+    expect(countCombinationsByShape(RULE, { oddEven: [[3, 3]] }, twelve)).toBe(
+      combinations(6, 3) * combinations(6, 3),
+    );
+  });
+
+  it("남은 번호가 6개보다 적으면 0이다 - 너무 많이 뺀 경우", () => {
+    expect(countCombinationsByShape(RULE, {}, [1, 2, 3])).toBe(0);
+  });
+
+  it("같은 번호가 두 번 들어와도 두 번 세지 않는다", () => {
+    expect(countCombinationsByShape(RULE, {}, [...twelve, 1, 5, 12])).toBe(combinations(12, 6));
+  });
+
+  it("풀을 주지 않으면 전과 똑같이 전체에서 센다", () => {
+    expect(countCombinationsByShape(RULE, { oddEven: [[3, 3]] })).toBe(
+      countCombinationsByShape(
+        RULE,
+        { oddEven: [[3, 3]] },
+        Array.from({ length: RULE.maxNumber }, (_, i) => i + 1),
+      ),
+    );
+  });
+});
+
 describe("모양별 조합 수", () => {
   it("조건을 걸지 않으면 전체 조합 수가 나온다", () => {
     expect(countCombinationsByShape(RULE, {})).toBe(totalCombinations(RULE));

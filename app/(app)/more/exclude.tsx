@@ -1,0 +1,375 @@
+import { useCallback, useMemo, useState } from "react";
+import { ActivityIndicator, Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useQuery } from "@tanstack/react-query";
+import { LottoBall } from "@/components/LottoBall";
+import { colors, spacing, radius, cardShadow } from "@/constants/theme";
+import { useResponsive, getResponsiveFontSize } from "@/utils/responsive";
+import { getDrawsForBacktest } from "@/features/backtest/api/backtestDrawsApi";
+import { countCombinationsByShape, totalCombinations } from "@/features/backtest/pascal";
+import { KOREA_LOTTO_6_45 } from "@/features/backtest/types";
+import { upcomingDrawNo } from "@/features/generator/geniusGenerator";
+import { GeneratorActions } from "@/features/generator/components/GeneratorActions";
+import { recordGeneratedTickets } from "@/features/generator/recordGeneratedTickets";
+import { useMyLottoTickets } from "@/features/mylotto/useMyLottoTickets";
+import { scheduleDrawReminder } from "@/features/mylotto/drawReminders";
+import { registerResultPushSubscription } from "@/features/mylotto/pushSubscription";
+import {
+  SECTORS,
+  buildPool,
+  conditionFilters,
+  pickGames,
+  type ExcludeConditions,
+} from "@/features/exclude/excludePicker";
+import { reportError } from "@/lib/errorLog";
+import { logEvent } from "@/lib/analytics";
+import { INSTALL_LINK_LINE } from "@/lib/appStoreLink";
+
+// "쓰기 싫은 번호를 빼고 뽑는다."
+//
+// 이 화면의 핵심은 **남은 조합 수**다. 조건을 조일 때마다 숫자가 줄어드는 게 눈에 보이고,
+// 너무 많이 빼면 0이 되는 것까지 정직하게 보여준다. 그 숫자는 추정이 아니라 정확한 값이다 -
+// countCombinationsByShape가 814만 개를 다 만들지 않고 파스칼 삼각형식으로 세고, 우리가 쓰는
+// 네 조건(제외 둘 + 홀짝 + 합계)은 마침 그 셈으로 정확히 표현되는 것들이다.
+//
+// 가중치는 없다. 2026-11-18에 지운 "번호 분석실"이 어려웠던 건 가중치 8종을 돌리게 한 것
+// 때문이었다. 여기서는 유저가 뺀 것만 빠지고, 남은 것 안에서는 전부 똑같이 뽑힌다.
+//
+// "유리한 조합"이라고 말하지 않는다. 조건은 조합의 모양을 고를 뿐 확률을 바꾸지 않는다.
+const RULE = KOREA_LOTTO_6_45;
+const EXCLUDE_SOURCE = "exclude";
+const GAMES_PER_PICK = 5;
+const TOTAL = totalCombinations(RULE);
+
+/**
+ * 최근 몇 회차를 뺄지. 10회를 넘기면 남는 번호가 급격히 줄어(45개 중 33개쯤이 이미 나왔다)
+ * 조합이 거의 없어진다 - 그래서 10회에서 끊는다. 실제로 몇 개가 남는지는 화면이 센다.
+ */
+const RECENT_OPTIONS: readonly { label: string; value: number }[] = [
+  { label: "안 뺌", value: 0 },
+  { label: "최근 3회", value: 3 },
+  { label: "최근 5회", value: 5 },
+  { label: "최근 8회", value: 8 },
+  { label: "최근 10회", value: 10 },
+];
+
+/** 홀짝 칸. 6개를 뽑으니 홀수 개수만 정하면 짝수는 따라 정해진다. */
+const ODD_OPTIONS: readonly { label: string; value: readonly [number, number] | null }[] = [
+  { label: "상관없음", value: null },
+  { label: "6:0", value: [6, 0] },
+  { label: "5:1", value: [5, 1] },
+  { label: "4:2", value: [4, 2] },
+  { label: "3:3", value: [3, 3] },
+  { label: "2:4", value: [2, 4] },
+  { label: "1:5", value: [1, 5] },
+  { label: "0:6", value: [0, 6] },
+];
+
+/** 합계 칸. 6/45의 합계는 21~255이고, 과거 회차는 대부분 100~180 사이에 모여 있다. */
+const SUM_OPTIONS: readonly { label: string; value: readonly [number, number] | null }[] = [
+  { label: "상관없음", value: null },
+  { label: "100 미만", value: [21, 99] },
+  { label: "100~140", value: [100, 140] },
+  { label: "141~180", value: [141, 180] },
+  { label: "180 초과", value: [181, 255] },
+];
+
+export default function ExcludeScreen() {
+  const { breakpoint } = useResponsive();
+  const insets = useSafeAreaInsets();
+  const drawNo = useMemo(() => upcomingDrawNo(), []);
+  const addTickets = useMyLottoTickets((s) => s.addTickets);
+
+  const {
+    data: draws,
+    isLoading,
+    error,
+  } = useQuery({
+    queryKey: ["backtest", "draws"],
+    queryFn: getDrawsForBacktest,
+    staleTime: 60 * 60 * 1000,
+  });
+
+  const [conditions, setConditions] = useState<ExcludeConditions>({
+    recentDraws: 0,
+    excludedSectors: [],
+    oddEven: null,
+    sumRange: null,
+  });
+  const [games, setGames] = useState<number[][]>([]);
+
+  const pool = useMemo(() => (draws ? buildPool(draws, conditions) : []), [draws, conditions]);
+  const filters = useMemo(() => conditionFilters(conditions), [conditions]);
+  // 조건을 만질 때마다 다시 센다. 풀이 커도 즉시 끝나는 셈이라 부담이 없다.
+  const remaining = useMemo(
+    () => (draws ? countCombinationsByShape(RULE, filters, pool) : 0),
+    [draws, filters, pool],
+  );
+
+  // 조건이 바뀌면 이미 뽑아둔 번호는 그 조건으로 뽑은 게 아니다 - 지워서 섞이지 않게 한다.
+  const update = useCallback((patch: Partial<ExcludeConditions>) => {
+    setGames([]);
+    setConditions((c) => ({ ...c, ...patch }));
+  }, []);
+
+  const toggleSector = useCallback((label: string) => {
+    setGames([]);
+    setConditions((c) => ({
+      ...c,
+      excludedSectors: c.excludedSectors.includes(label)
+        ? c.excludedSectors.filter((l) => l !== label)
+        : [...c.excludedSectors, label],
+    }));
+  }, []);
+
+  const pick = useCallback(() => {
+    const picked = pickGames(pool, filters, GAMES_PER_PICK, Math.random);
+    setGames(picked);
+    if (picked.length > 0) {
+      recordGeneratedTickets(EXCLUDE_SOURCE, drawNo, picked);
+      logEvent("number_generate", { source: EXCLUDE_SOURCE, game_count: picked.length });
+    }
+  }, [pool, filters, drawNo]);
+
+  const save = useCallback(() => {
+    const added = addTickets(
+      games.map((numbers) => ({ drawNo, numbers, purchaseType: null, purchased: false })),
+      "generator-exclude",
+    );
+    if (added.length > 0) {
+      scheduleDrawReminder(drawNo).catch((err) => reportError(err, "exclude-reminder"));
+      registerResultPushSubscription(
+        drawNo,
+        added.map((numbers) => ({ numbers, type: null })),
+        false,
+      );
+    }
+    Alert.alert(
+      added.length > 0 ? "보관함에 저장했어요" : "이미 보관함에 있어요",
+      added.length > 0
+        ? `${drawNo}회 ${added.length}게임을 보관함에 넣었어요. 추첨 후 결과를 알림으로 알려드려요.`
+        : `${drawNo}회에 같은 번호가 이미 저장돼 있어요.`,
+    );
+  }, [addTickets, games, drawNo]);
+
+  const share = useCallback(async () => {
+    logEvent("generator_share", { source: EXCLUDE_SOURCE });
+    const lines = games.map((g, i) => `${i + 1}. ${g.join(", ")}`).join("\n");
+    await Share.share({
+      message: `${drawNo}회 내 조건으로 뽑은 번호\n${lines}\n\n${INSTALL_LINK_LINE}`,
+    });
+  }, [games, drawNo]);
+
+  return (
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={[styles.content, { paddingBottom: spacing.xl + insets.bottom }]}
+    >
+      <View style={styles.header}>
+        <Text style={[styles.title, { fontSize: getResponsiveFontSize(20, breakpoint) }]}>
+          {drawNo}회 번호 제외 뽑기
+        </Text>
+        <Text style={styles.subtitle}>
+          쓰기 싫은 번호를 빼고, 남은 것 안에서만 뽑아요. 남은 것끼리는 전부 똑같이 뽑혀요.
+        </Text>
+      </View>
+
+      {isLoading && <ActivityIndicator style={styles.spinner} color={colors.primary} />}
+      {error != null && (
+        <Text style={styles.notice}>회차 정보를 불러오지 못했어요. 잠시 뒤 다시 열어주세요.</Text>
+      )}
+
+      {draws && (
+        <>
+          <View style={styles.card}>
+            <Text style={styles.cardLabel}>최근 나온 번호 빼기</Text>
+            <ChipRow
+              options={RECENT_OPTIONS.map((o) => ({
+                label: o.label,
+                selected: conditions.recentDraws === o.value,
+              }))}
+              onPress={(i) => update({ recentDraws: RECENT_OPTIONS[i].value })}
+            />
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.cardLabel}>구간 빼기</Text>
+            <ChipRow
+              options={SECTORS.map((s) => ({
+                label: s.label,
+                selected: conditions.excludedSectors.includes(s.label),
+              }))}
+              onPress={(i) => toggleSector(SECTORS[i].label)}
+            />
+            <Text style={styles.note}>누른 구간이 빠져요.</Text>
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.cardLabel}>홀짝 (홀수 : 짝수)</Text>
+            <ChipRow
+              options={ODD_OPTIONS.map((o) => ({
+                label: o.label,
+                selected: sameTuple(conditions.oddEven, o.value),
+              }))}
+              onPress={(i) => update({ oddEven: ODD_OPTIONS[i].value })}
+            />
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.cardLabel}>여섯 개를 더한 값</Text>
+            <ChipRow
+              options={SUM_OPTIONS.map((o) => ({
+                label: o.label,
+                selected: sameTuple(conditions.sumRange, o.value),
+              }))}
+              onPress={(i) => update({ sumRange: SUM_OPTIONS[i].value })}
+            />
+          </View>
+
+          <View style={styles.summary}>
+            <Text style={styles.summaryLine}>쓸 수 있는 번호 {pool.length}개</Text>
+            <Text style={styles.summaryBig}>남은 조합 {remaining.toLocaleString()}가지</Text>
+            <Text style={styles.summaryNote}>
+              6개를 고르는 방법 {TOTAL.toLocaleString()}가지 중 {percent(remaining)}예요. 조건은 조합의
+              모양을 고를 뿐이라, 당첨 확률은 어느 쪽이든 같아요.
+            </Text>
+          </View>
+
+          {remaining === 0 ? (
+            <Text style={styles.empty}>
+              조건을 만족하는 조합이 하나도 없어요. 위에서 뭔가를 풀어주세요.
+            </Text>
+          ) : games.length === 0 ? (
+            <Pressable style={styles.cta} onPress={pick} accessibilityRole="button">
+              <Text style={styles.ctaText}>{GAMES_PER_PICK}게임 뽑기</Text>
+            </Pressable>
+          ) : (
+            <>
+              <View style={styles.card}>
+                {games.map((g, i) => (
+                  <View key={g.join(",")} style={styles.game}>
+                    <Text style={styles.letter}>{i + 1}</Text>
+                    <View style={styles.balls}>
+                      {g.map((n) => (
+                        <LottoBall key={n} number={n} size="small" />
+                      ))}
+                    </View>
+                  </View>
+                ))}
+                {games.length < GAMES_PER_PICK && (
+                  <Text style={styles.note}>조건이 좁아 {games.length}게임만 찾았어요.</Text>
+                )}
+              </View>
+              <GeneratorActions
+                drawn={games.length}
+                drawing={false}
+                drawLabel="다시 뽑기"
+                onDraw={pick}
+                onSave={save}
+                onShare={share}
+                promoteAfter={0}
+              />
+            </>
+          )}
+        </>
+      )}
+    </ScrollView>
+  );
+}
+
+function percent(remaining: number): string {
+  if (remaining === 0) return "0%";
+  const pct = (remaining / TOTAL) * 100;
+  // 0.1%보다 작아지면 소수점 한 자리로는 전부 "0.0%"가 되어 조여지는 게 안 보인다.
+  return pct < 0.1 ? `${pct.toFixed(4)}%` : `${pct.toFixed(1)}%`;
+}
+
+function sameTuple(
+  a: readonly [number, number] | null,
+  b: readonly [number, number] | null,
+): boolean {
+  if (a === null || b === null) return a === b;
+  return a[0] === b[0] && a[1] === b[1];
+}
+
+function ChipRow({
+  options,
+  onPress,
+}: {
+  options: readonly { label: string; selected: boolean }[];
+  onPress: (index: number) => void;
+}) {
+  return (
+    <View style={styles.chipRow}>
+      {options.map((o, i) => (
+        <Pressable
+          key={o.label}
+          style={[styles.chip, o.selected && styles.chipOn]}
+          onPress={() => onPress(i)}
+          accessibilityRole="button"
+        >
+          <Text style={o.selected ? styles.chipTextOn : styles.chipText}>{o.label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.background },
+  content: { padding: spacing.lg, gap: spacing.md },
+  header: { gap: spacing.xs },
+  title: { fontWeight: "700", color: colors.textPrimary },
+  subtitle: { fontSize: 13, lineHeight: 19, color: colors.textSecondary },
+  spinner: { marginTop: spacing.xl },
+  notice: { fontSize: 13, color: colors.textSecondary, textAlign: "center", marginTop: spacing.lg },
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    padding: spacing.lg,
+    gap: spacing.xs,
+    ...cardShadow,
+  },
+  cardLabel: { fontSize: 13, fontWeight: "700", color: colors.textPrimary },
+  note: { fontSize: 11, color: colors.textMuted, marginTop: spacing.xs },
+  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: spacing.xs },
+  chip: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: radius.sm,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipText: { fontSize: 13, fontWeight: "600", color: colors.textSecondary },
+  chipTextOn: { fontSize: 13, fontWeight: "700", color: "#FFFFFF" },
+  summary: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    padding: spacing.lg,
+    gap: spacing.xs,
+    borderWidth: 1,
+    borderColor: colors.primary,
+  },
+  summaryLine: { fontSize: 13, color: colors.textSecondary },
+  summaryBig: { fontSize: 20, fontWeight: "700", color: colors.textPrimary },
+  summaryNote: { fontSize: 12, lineHeight: 18, color: colors.textMuted },
+  empty: {
+    fontSize: 14,
+    lineHeight: 21,
+    color: colors.textPrimary,
+    textAlign: "center",
+    paddingVertical: spacing.md,
+  },
+  game: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingVertical: 2 },
+  letter: { width: 16, fontSize: 15, fontWeight: "700", color: colors.textSecondary },
+  balls: { flexDirection: "row", flexWrap: "wrap", gap: 6, flex: 1 },
+  cta: {
+    paddingVertical: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+  },
+  ctaText: { fontSize: 15, fontWeight: "700", color: "#FFFFFF" },
+});
