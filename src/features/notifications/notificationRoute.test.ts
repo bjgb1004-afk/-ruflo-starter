@@ -9,6 +9,7 @@ describe("notificationRoute", () => {
     expect(notificationRoute({ type: "win-alert" })).toBe("/mylotto");
     expect(notificationRoute({ type: "spitto-weekly" })).toBe("/more/spitto");
     expect(notificationRoute({ type: "ranking-weekly" })).toBe("/ranking");
+    expect(notificationRoute({ type: "report-weekly" })).toBe("/more/report");
   });
 
   // 서버 푸시(sendMylottoNotifications.ts)는 예전에 {to,sound,title,body}만 보내 data가

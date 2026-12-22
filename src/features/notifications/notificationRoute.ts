@@ -22,6 +22,7 @@ const BY_TYPE: Record<string, string> = {
   "draw-result": "/mylotto",
   "spitto-weekly": "/more/spitto",
   "ranking-weekly": "/ranking",
+  "report-weekly": "/more/report",
 };
 
 /**

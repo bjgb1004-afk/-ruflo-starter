@@ -33,11 +33,25 @@ interface NotificationSettingsState {
    * 그래서 카드나 설정에서 직접 켠 사람에게만 간다.
    */
   weeklyDrawReminder: boolean;
+  /**
+   * 내 번호 리포트 주간 알림. **여기도 기본 false다** - 위 weeklyDrawReminder와 같은
+   * 이유로, 전에 없던 새 알림이라 false가 아무것도 멈추지 않는다. true로 두면 기존
+   * 사용자 전원에게 동의 없이 주 1회 알림이 새로 생긴다.
+   */
+  reportWeekly: boolean;
+  /**
+   * 그 알림을 받을 요일(0=일~6=토). 기존 주간 알림 둘은 요일이 코드에 박혀 있지만 이건
+   * 유저가 고른다. 기본 목요일(4) - 주말에 사러 가기 전이고 금·토·일은 이미 다른 알림이
+   * 차 있다(스피또 금요일, 추첨 토요일, 명당랭킹 일요일).
+   */
+  reportWeekday: number;
   setSpittoWeekly: (v: boolean) => void;
   setRankingWeekly: (v: boolean) => void;
   setDrawAlerts: (v: boolean) => void;
   setShowPermissionCard: (v: boolean) => void;
   setWeeklyDrawReminder: (v: boolean) => void;
+  setReportWeekly: (v: boolean) => void;
+  setReportWeekday: (v: number) => void;
 }
 
 export const useNotificationSettings = create<NotificationSettingsState>()(
@@ -48,11 +62,15 @@ export const useNotificationSettings = create<NotificationSettingsState>()(
       drawAlerts: true,
       showPermissionCard: true,
       weeklyDrawReminder: false,
+      reportWeekly: false,
+      reportWeekday: 4,
       setSpittoWeekly: (v) => set({ spittoWeekly: v }),
       setRankingWeekly: (v) => set({ rankingWeekly: v }),
       setDrawAlerts: (v) => set({ drawAlerts: v }),
       setShowPermissionCard: (v) => set({ showPermissionCard: v }),
       setWeeklyDrawReminder: (v) => set({ weeklyDrawReminder: v }),
+      setReportWeekly: (v) => set({ reportWeekly: v }),
+      setReportWeekday: (v) => set({ reportWeekday: v }),
     }),
     {
       name: "notification-settings",

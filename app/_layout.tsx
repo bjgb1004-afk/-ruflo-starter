@@ -28,6 +28,7 @@ import { useNotificationRouting } from "@/features/notifications/useNotification
 import { upcomingDrawNo } from "@/features/generator/geniusGenerator";
 import { scheduleSpittoWeeklyReminder } from "@/features/spitto/weeklyReminder";
 import { scheduleRankingWeeklyReminder } from "@/features/stores/rankingWeeklyReminder";
+import { scheduleReportWeeklyReminder } from "@/features/report/reportReminder";
 import { AdBanner } from "@/features/ads/AdBanner";
 import { UpdateGate } from "@/features/appUpdate/components/UpdateGate";
 import { UpdatePopup } from "@/features/notices/components/UpdatePopup";
@@ -126,6 +127,9 @@ export default function RootLayout() {
     // 여러 번 열어도 쌓이지 않는다. 알림 권한이 없으면 아무것도 안 하고 조용히 끝난다.
     scheduleSpittoWeeklyReminder().catch((err) => reportError(err, "spitto-weekly-reminder"));
     scheduleRankingWeeklyReminder().catch((err) => reportError(err, "ranking-weekly-reminder"));
+    // 리포트 알림은 유저가 고른 요일에 간다. 켠 적 없는 사람에게는(기본 false) 아무 일도
+    // 안 하고, 보관함이 비어 있어도 예약하지 않는다.
+    scheduleReportWeeklyReminder().catch((err) => reportError(err, "report-weekly-reminder"));
   }, [initAuth]);
 
   // 화면 전환마다 몇명이 어디를 보는지 재려고 경로가 바뀔 때마다 한 번씩 기록한다.
