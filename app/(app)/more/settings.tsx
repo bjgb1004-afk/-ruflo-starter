@@ -33,6 +33,10 @@ import { useScanSettings } from "@/features/mylotto/useScanSettings";
 import { useNotificationSettings } from "@/features/notifications/useNotificationSettings";
 import { cancelSpittoWeeklyReminder } from "@/features/spitto/weeklyReminder";
 import { cancelRankingWeeklyReminder } from "@/features/stores/rankingWeeklyReminder";
+import {
+  cancelReportWeeklyReminder,
+  scheduleReportWeeklyReminder,
+} from "@/features/report/reportReminder";
 import { ADMIN_EMAILS, PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from "@/constants/config";
 import { colors } from "@/constants/theme";
 import { logEvent } from "@/lib/analytics";
@@ -55,6 +59,10 @@ export default function SettingsScreen() {
   const setSpittoWeekly = useNotificationSettings((s) => s.setSpittoWeekly);
   const rankingWeekly = useNotificationSettings((s) => s.rankingWeekly);
   const setRankingWeekly = useNotificationSettings((s) => s.setRankingWeekly);
+  const reportWeekly = useNotificationSettings((s) => s.reportWeekly);
+  const setReportWeekly = useNotificationSettings((s) => s.setReportWeekly);
+  const reportWeekday = useNotificationSettings((s) => s.reportWeekday);
+  const setReportWeekday = useNotificationSettings((s) => s.setReportWeekday);
   const drawAlerts = useNotificationSettings((s) => s.drawAlerts);
   const setDrawAlerts = useNotificationSettings((s) => s.setDrawAlerts);
   const weeklyDrawReminder = useNotificationSettings((s) => s.weeklyDrawReminder);
@@ -131,6 +139,27 @@ export default function SettingsScreen() {
       if (!v) cancelRankingWeeklyReminder();
     },
     [setRankingWeekly],
+  );
+
+  // 리포트 알림만 켤 때도 예약을 건다 - 다른 주간 알림과 달리 요일이 유저 값이라,
+  // 켜 놓고 앱을 안 닫으면 이번 주 것이 안 잡힌 채로 지나간다.
+  const handleToggleReportWeekly = useCallback(
+    (v: boolean) => {
+      setReportWeekly(v);
+      if (v) scheduleReportWeeklyReminder().catch(() => {});
+      else cancelReportWeeklyReminder();
+    },
+    [setReportWeekly],
+  );
+
+  // 요일을 바꾸면 먼저 지우고 다시 건다 - 안 지우면 바꾸기 전 요일 예약이 그대로 남아 운다.
+  const handleChangeReportWeekday = useCallback(
+    async (day: number) => {
+      setReportWeekday(day);
+      await cancelReportWeeklyReminder();
+      scheduleReportWeeklyReminder().catch(() => {});
+    },
+    [setReportWeekday],
   );
 
   // 카운트는 useState로 둬서 로직을 명시적으로 추적 가능하게 하고, 매 탭마다 setTimeout으로
@@ -320,6 +349,39 @@ export default function SettingsScreen() {
           </View>
           <Switch value={rankingWeekly} onValueChange={handleToggleRankingWeekly} />
         </View>
+        {/* 리포트 화면이 아직 관리자에게만 보인다 - 못 들어가는 화면의 알림 스위치가
+            보이면 켠 사람에게 알림만 가고 열 수가 없다. 화면을 공개할 때 이 조건을 푼다. */}
+        {user?.email && ADMIN_EMAILS.includes(user.email) && (
+          <>
+            <View style={styles.toggleRow}>
+              <View style={styles.toggleTextGroup}>
+                <Text style={[styles.toggleTitle, { fontSize: getResponsiveFontSize(14, breakpoint) }]}>
+                  내 번호 리포트 알림
+                </Text>
+                <Text style={[styles.toggleSubtitle, { fontSize: getResponsiveFontSize(12, breakpoint) }]}>
+                  고른 요일 저녁 7시, 내 번호와 이번 주 통계를 알려드려요
+                </Text>
+              </View>
+              <Switch value={reportWeekly} onValueChange={handleToggleReportWeekly} />
+            </View>
+            {reportWeekly && (
+              <View style={styles.weekdayRow}>
+                {["일", "월", "화", "수", "목", "금", "토"].map((label, day) => (
+                  <Pressable
+                    key={label}
+                    style={[styles.weekdayChip, reportWeekday === day && styles.weekdayChipOn]}
+                    onPress={() => handleChangeReportWeekday(day)}
+                    accessibilityRole="button"
+                  >
+                    <Text style={reportWeekday === day ? styles.weekdayTextOn : styles.weekdayText}>
+                      {label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+          </>
+        )}
       </View>
 
       {/* 스캔 설정 */}
@@ -480,6 +542,17 @@ const styles = StyleSheet.create({
   },
   permissionTitle: { fontWeight: "800", color: colors.textPrimary },
   permissionBody: { color: colors.textSecondary, lineHeight: 17 },
+  weekdayRow: { flexDirection: "row", gap: 6, marginHorizontal: 16, marginTop: 8 },
+  weekdayChip: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 8,
+    backgroundColor: "#f9f9f9",
+    alignItems: "center",
+  },
+  weekdayChipOn: { backgroundColor: colors.primary },
+  weekdayText: { fontSize: 13, fontWeight: "600", color: "#666" },
+  weekdayTextOn: { fontSize: 13, fontWeight: "700", color: "#fff" },
   toggleTextGroup: { flex: 1, gap: 2 },
   toggleTitle: { fontWeight: "700", color: "#000" },
   toggleSubtitle: { color: "#666" },

@@ -12,6 +12,16 @@ describe("useNotificationSettings", () => {
     expect(s.rankingWeekly).toBe(true);
   });
 
+  // 반대로 "전에 없던 새 알림"은 기본 꺼짐이어야 한다 - 기본 true로 두면 기존 사용자
+  // 전원에게 동의 없이 주 1회 알림이 새로 생긴다.
+  it("새로 생긴 알림 둘은 기본으로 꺼져 있다", () => {
+    const s = useNotificationSettings.getState();
+    expect(s.weeklyDrawReminder).toBe(false);
+    expect(s.reportWeekly).toBe(false);
+    // 요일은 목요일. 금·토·일은 이미 다른 주간 알림이 차 있다.
+    expect(s.reportWeekday).toBe(4);
+  });
+
   it("추첨 알림을 끄고 다시 켤 수 있다", () => {
     useNotificationSettings.getState().setDrawAlerts(false);
     expect(useNotificationSettings.getState().drawAlerts).toBe(false);
