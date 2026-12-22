@@ -47,6 +47,7 @@ export default function MoreScreen() {
     if (!isAdmin) return MENU_ITEMS;
     return [
       { key: "saju", emoji: "🔮", label: "내 사주 번호", sub: "생일로 오늘의 번호 (관리자)", href: "/more/saju" as Href },
+      { key: "report", emoji: "📈", label: "내 번호 리포트", sub: "내 번호 × 회차 통계 (관리자)", href: "/more/report" as Href },
       ...MENU_ITEMS,
       { key: "admin", emoji: "🛠️", label: "관리자", href: "/admin" as Href },
     ];
