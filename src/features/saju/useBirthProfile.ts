@@ -15,16 +15,23 @@ import type { BirthInput } from "./engine/chart";
 export interface BirthProfileState {
   /** 아직 안 넣었으면 null. 화면은 이때 입력을 권한다. */
   birth: BirthInput | null;
+  /** 궁합 번호에 쓸 상대방 생일. 내 생일과 똑같이 이 폰에만 있다. */
+  partner: BirthInput | null;
   setBirth: (birth: BirthInput) => void;
   clearBirth: () => void;
+  setPartner: (partner: BirthInput) => void;
+  clearPartner: () => void;
 }
 
 export const useBirthProfile = create<BirthProfileState>()(
   persist(
     (set) => ({
       birth: null,
+      partner: null,
       setBirth: (birth) => set({ birth }),
       clearBirth: () => set({ birth: null }),
+      setPartner: (partner) => set({ partner }),
+      clearPartner: () => set({ partner: null }),
     }),
     {
       name: "birth-profile",

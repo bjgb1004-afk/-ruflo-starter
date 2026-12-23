@@ -2,15 +2,22 @@ import { passesCommonFilters } from "@/features/generator/geniusGenerator";
 import type { BirthInput } from "./engine/chart";
 import {
   ELEMENT_OF_NUMBER,
+  SAJU_MODES,
   birthKeyOf,
   chartOf,
+  drawSajuGames,
   drawSajuNumbers,
+  numbersOfBranch,
   numbersOfElement,
+  optionsKeyOf,
+  type SajuMode,
+  type SajuOptions,
 } from "./sajuNumbers";
 
 const 사람A: BirthInput = { calendar: "양력", year: 1988, month: 5, day: 17, hour: 9, minute: 30, gender: "남" };
 const 사람B: BirthInput = { calendar: "양력", year: 1995, month: 11, day: 3, gender: "여" }; // 시간 모름
 const 오늘 = "2026-12-20";
+const GOLDEN = [[11, 16, 26, 34, 36, 42], [5, 8, 9, 20, 26, 41], [1, 6, 7, 19, 29, 41]];
 
 function draw(birth: BirthInput, dateKey = 오늘, nth = 0) {
   return drawSajuNumbers(chartOf(birth), dateKey, birthKeyOf(birth), nth);
@@ -116,5 +123,102 @@ describe("근거", () => {
       scoresB.push(draw(사람B, dateKey).score);
     }
     expect(scoresA).not.toEqual(scoresB);
+  });
+});
+
+describe("뽑기 방식", () => {
+  const 짝: SajuOptions = { partner: chartOf(사람B), partnerKey: birthKeyOf(사람B) };
+  const games = (options: SajuOptions, count = 5, dateKey = 오늘) =>
+    drawSajuGames(chartOf(사람A), dateKey, birthKeyOf(사람A), count, options);
+
+  it("오늘의 기운은 방식이 하나뿐이던 때와 같은 번호다", () => {
+    // 2026-12-23 이전 엔진으로 뽑아 박아둔 값. 바뀌면 유저가 아침에 본 번호가 저녁에 달라진다.
+    expect(optionsKeyOf()).toBe("");
+    expect(games({}, 3).map((g) => g.numbers)).toEqual(GOLDEN);
+  });
+
+  it("여섯 방식 모두 올바른 번호와 근거를 준다", () => {
+    for (const { id } of SAJU_MODES) {
+      for (const g of games({ ...짝, mode: id })) {
+        expect(passesCommonFilters(g.numbers)).toBe(true);
+        expect(g.reason.length).toBeGreaterThan(0);
+        expect(g.picks.map((p) => p.number)).toEqual(g.numbers);
+      }
+    }
+  });
+
+  it("방식이 다르면 번호도 다르다", () => {
+    const first = SAJU_MODES.map(({ id }) => games({ ...짝, mode: id }, 1)[0].numbers.join(","));
+    expect(new Set(first).size).toBe(SAJU_MODES.length);
+  });
+
+  it("방식마다 내세운 근거의 번호가 실제로 더 많이 나온다", () => {
+    // 이름만 다른 무작위가 아니라는 증거. 근거가 붙은 번호의 비율을 45칸 중 차지하는
+    // 비율과 견준다.
+    const mainWhy: Record<SajuMode, string[]> = {
+      today: ["필요한 기운"],
+      wealth: ["재물"],
+      noble: ["귀인 양", "귀인 소", "귀인 쥐", "귀인 원숭이", "귀인 돼지", "귀인 닭", "귀인 뱀", "귀인 토끼", "귀인 호랑이", "귀인 말"],
+      fill: ["부족한 기운"],
+      luck: ["대운", "세운"],
+      match: ["나에게 필요", "상대에게 필요"],
+    };
+    for (const { id } of SAJU_MODES) {
+      const picks = games({ ...짝, mode: id }, 200).flatMap((g) => g.picks);
+      const hit = picks.filter((p) => p.why.some((w) => mainWhy[id].includes(w)));
+      const pool = new Set(hit.map((p) => p.number)).size / 45;
+      expect(hit.length / picks.length).toBeGreaterThan(pool * 1.15);
+    }
+  });
+
+  it("더 뽑아도 앞의 게임은 그대로고, 같은 조합이 겹치지 않는다", () => {
+    const five = games({ mode: "wealth" }, 5).map((g) => g.numbers.join(","));
+    const ten = games({ mode: "wealth" }, 10).map((g) => g.numbers.join(","));
+    expect(ten.slice(0, 5)).toEqual(five);
+    expect(new Set(ten).size).toBe(10);
+  });
+
+  it("궁합은 상대가 있어야 하고, 상대가 바뀌면 번호가 바뀐다", () => {
+    expect(() => games({ mode: "match" })).toThrow();
+    const 다른짝 = { ...사람B, day: 4 };
+    expect(games({ mode: "match", ...짝 }, 1)[0].numbers).not.toEqual(
+      games({ mode: "match", partner: chartOf(다른짝), partnerKey: birthKeyOf(다른짝) }, 1)[0].numbers,
+    );
+  });
+});
+
+describe("넣을 번호·뺄 번호", () => {
+  const games = (options: SajuOptions, count = 30) =>
+    drawSajuGames(chartOf(사람A), 오늘, birthKeyOf(사람A), count, options);
+
+  it("넣을 번호는 모든 게임에 들어가고, 뺄 번호는 한 번도 안 나온다", () => {
+    const exclude = [2, 7, 12, 17, 22, 27, 32, 37, 42];
+    for (const g of games({ include: [3, 24], exclude })) {
+      expect(g.numbers).toEqual(expect.arrayContaining([3, 24]));
+      expect(g.numbers.some((n) => exclude.includes(n))).toBe(false);
+      expect(g.picks.find((p) => p.number === 3)!.why).toEqual(["직접 고름"]);
+    }
+  });
+
+  it("연속 번호를 골라 공통 필터를 못 넘겨도 멈추지 않고 고른 대로 준다", () => {
+    for (const g of games({ include: [1, 2, 3] }, 3)) {
+      expect(g.numbers.slice(0, 3)).toEqual([1, 2, 3]);
+      expect(new Set(g.numbers).size).toBe(6);
+    }
+  });
+
+  it("같은 번호가 양쪽에 있으면 넣는 쪽을 따른다", () => {
+    expect(games({ include: [5], exclude: [5] }, 1)[0].numbers).toContain(5);
+  });
+
+  it("고른 순서는 결과에 영향이 없다", () => {
+    expect(optionsKeyOf({ include: [9, 3] })).toBe(optionsKeyOf({ include: [3, 9] }));
+  });
+});
+
+describe("띠 번호 표", () => {
+  it("열두 띠가 1~45를 빠짐없이 나눠 갖는다", () => {
+    expect(numbersOfBranch("자")).toEqual([1, 13, 25, 37]);
+    expect(numbersOfBranch("해")).toEqual([12, 24, 36]);
   });
 });

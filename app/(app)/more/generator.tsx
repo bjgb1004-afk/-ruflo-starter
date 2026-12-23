@@ -268,10 +268,6 @@ function BandSection({ drawNo, breakpoint }: { drawNo: number; breakpoint: "smal
         onSave={save}
         onShare={share}
       />
-
-      <Text style={styles.disclaimer}>
-        통계 참고용이며 당첨 확률을 높여주지 않습니다.
-      </Text>
     </>
   );
 }

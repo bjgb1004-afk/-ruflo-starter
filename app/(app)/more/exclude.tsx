@@ -230,8 +230,7 @@ export default function ExcludeScreen() {
             <Text style={styles.summaryLine}>쓸 수 있는 번호 {pool.length}개</Text>
             <Text style={styles.summaryBig}>남은 조합 {remaining.toLocaleString()}가지</Text>
             <Text style={styles.summaryNote}>
-              6개를 고르는 방법 {TOTAL.toLocaleString()}가지 중 {percent(remaining)}예요. 조건은 조합의
-              모양을 고를 뿐이라, 당첨 확률은 어느 쪽이든 같아요.
+              6개를 고르는 방법 {TOTAL.toLocaleString()}가지 중 {percent(remaining)}예요.
             </Text>
           </View>
 

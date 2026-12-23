@@ -12,7 +12,7 @@ const 오늘 = "2026-12-20|양력|1988-5-17|평|시간모름|남";
 const 오늘_시간넣음 = "2026-12-20|양력|1988-5-17|평|9:0|남";
 
 beforeEach(() => {
-  useSajuDaily.setState({ scopeKey: "", nth: 0, recordedCount: 0 });
+  useSajuDaily.setState({ scopes: {} });
 });
 
 describe("처음 열었을 때", () => {
@@ -85,5 +85,29 @@ describe("날짜가 넘어가면", () => {
     useSajuDaily.getState().redraw(오늘);
     expect(useSajuDaily.getState().today(오늘).recordedCount).toBe(0);
     expect(useSajuDaily.getState().markRecorded(오늘, 2)).toBe(2);
+  });
+});
+
+describe("뽑기 방식을 오갈 때", () => {
+  const 재물 = `${오늘}|wealth`;
+  const 궁합 = `${오늘}|match`;
+
+  it("다른 방식을 보고 돌아와도 회수가 남아 있다", () => {
+    useSajuDaily.getState().redraw(재물, 5);
+    useSajuDaily.getState().redraw(궁합);
+    expect(useSajuDaily.getState().today(재물).nth).toBe(5);
+    expect(useSajuDaily.getState().today(궁합).nth).toBe(1);
+  });
+
+  it("돌아왔을 때 같은 번호를 또 세지 않는다", () => {
+    expect(useSajuDaily.getState().markRecorded(재물, 1)).toBe(1);
+    expect(useSajuDaily.getState().markRecorded(궁합, 1)).toBe(1);
+    expect(useSajuDaily.getState().markRecorded(재물, 1)).toBe(0);
+  });
+
+  it("날이 바뀌면 어제 것은 저장분에서 사라진다", () => {
+    useSajuDaily.getState().redraw(어제);
+    useSajuDaily.getState().redraw(재물);
+    expect(Object.keys(useSajuDaily.getState().scopes)).toEqual([재물]);
   });
 });
