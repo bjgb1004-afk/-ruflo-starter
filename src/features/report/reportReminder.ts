@@ -55,8 +55,8 @@ export async function scheduleReportWeeklyReminder(): Promise<void> {
   // 다른 숫자를 쓴다 - 어느 쪽이든 문구에 숫자가 들어간다.
   const body =
     report.lastDrawMatched.length > 0
-      ? `네가 고른 번호 중 ${report.lastDrawMatched.length}개가 ${report.lastRound}회에 나왔어요.`
-      : `네 번호 중 ${report.missingRecently.length}개가 최근 ${RECENT_WINDOW}회에 안 나왔어요.`;
+      ? `내가 고른 번호 중 ${report.lastDrawMatched.length}개가 ${report.lastRound}회에 나왔어요.`
+      : `내 번호 중 ${report.missingRecently.length}개가 최근 ${RECENT_WINDOW}회에 안 나왔어요.`;
 
   await ensureChannel();
   await Notifications.scheduleNotificationAsync({

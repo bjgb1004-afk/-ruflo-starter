@@ -349,38 +349,32 @@ export default function SettingsScreen() {
           </View>
           <Switch value={rankingWeekly} onValueChange={handleToggleRankingWeekly} />
         </View>
-        {/* 리포트 화면이 아직 관리자에게만 보인다 - 못 들어가는 화면의 알림 스위치가
-            보이면 켠 사람에게 알림만 가고 열 수가 없다. 화면을 공개할 때 이 조건을 푼다. */}
-        {user?.email && ADMIN_EMAILS.includes(user.email) && (
-          <>
-            <View style={styles.toggleRow}>
-              <View style={styles.toggleTextGroup}>
-                <Text style={[styles.toggleTitle, { fontSize: getResponsiveFontSize(14, breakpoint) }]}>
-                  내 번호 리포트 알림
+        <View style={styles.toggleRow}>
+          <View style={styles.toggleTextGroup}>
+            <Text style={[styles.toggleTitle, { fontSize: getResponsiveFontSize(14, breakpoint) }]}>
+              내 번호 리포트 알림
+            </Text>
+            <Text style={[styles.toggleSubtitle, { fontSize: getResponsiveFontSize(12, breakpoint) }]}>
+              고른 요일 저녁 7시, 내 번호와 이번 주 통계를 알려드려요
+            </Text>
+          </View>
+          <Switch value={reportWeekly} onValueChange={handleToggleReportWeekly} />
+        </View>
+        {reportWeekly && (
+          <View style={styles.weekdayRow}>
+            {["일", "월", "화", "수", "목", "금", "토"].map((label, day) => (
+              <Pressable
+                key={label}
+                style={[styles.weekdayChip, reportWeekday === day && styles.weekdayChipOn]}
+                onPress={() => handleChangeReportWeekday(day)}
+                accessibilityRole="button"
+              >
+                <Text style={reportWeekday === day ? styles.weekdayTextOn : styles.weekdayText}>
+                  {label}
                 </Text>
-                <Text style={[styles.toggleSubtitle, { fontSize: getResponsiveFontSize(12, breakpoint) }]}>
-                  고른 요일 저녁 7시, 내 번호와 이번 주 통계를 알려드려요
-                </Text>
-              </View>
-              <Switch value={reportWeekly} onValueChange={handleToggleReportWeekly} />
-            </View>
-            {reportWeekly && (
-              <View style={styles.weekdayRow}>
-                {["일", "월", "화", "수", "목", "금", "토"].map((label, day) => (
-                  <Pressable
-                    key={label}
-                    style={[styles.weekdayChip, reportWeekday === day && styles.weekdayChipOn]}
-                    onPress={() => handleChangeReportWeekday(day)}
-                    accessibilityRole="button"
-                  >
-                    <Text style={reportWeekday === day ? styles.weekdayTextOn : styles.weekdayText}>
-                      {label}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            )}
-          </>
+              </Pressable>
+            ))}
+          </View>
         )}
       </View>
 

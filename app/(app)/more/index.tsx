@@ -24,7 +24,10 @@ interface MoreMenuItem {
 // 순서는 2026-12-06 Firebase 실측(홈 방문 129명 중 도달 인원)으로 많이 쓰는 순 -
 // 생성기 43명 > 랭킹 42명 > 놓친당첨금·회차현황 37명 > 스피또 28명. 즐겨찾기·설정은
 // 측정한 적 없어 맨 아래에 둔다.
+// 사주·리포트는 2026-12-24에 전체 공개했다. 날마다·주마다 바뀌는 화면이라 맨 위에 둔다.
 const MENU_ITEMS: MoreMenuItem[] = [
+  { key: "saju", emoji: "🔮", label: "내 사주 번호", sub: "생일로 오늘의 번호", href: "/more/saju" },
+  { key: "report", emoji: "📈", label: "내 번호 리포트", sub: "내 번호 × 회차 통계", href: "/more/report" },
   { key: "generator", emoji: "🎲", label: "천재들의 한수", sub: "번호 자동 생성 · 보관함에 저장", href: "/more/generator" },
   { key: "ranking", emoji: "🏆", label: "명당 랭킹", sub: "1등 많이 나온 판매점 순위", href: "/ranking" },
   { key: "replay", emoji: "💸", label: "놓친 당첨금", sub: "내 번호로 지난 회차 대입", href: "/replay" },
@@ -40,14 +43,10 @@ export default function MoreScreen() {
   const userEmail = useAuth((s) => s.user?.email);
   const isAdmin = useMemo(() => !!userEmail && ADMIN_EMAILS.includes(userEmail), [userEmail]);
 
-  // 내 사주 번호는 아직 관리자만 본다. 생일을 받는 첫 기능이라 실기기에서 직접 써보고
-  // 열기로 했다. 공개할 때는 이 조건만 풀면 된다 - 자리는 생성기 바로 위가 될 것이다
-  // (날마다 바뀌는 기능이라 회차 단위 코너들보다 자주 눌린다).
+  // 번호 제외 뽑기는 아직 관리자만 본다.
   const menuItems = useMemo(() => {
     if (!isAdmin) return MENU_ITEMS;
     return [
-      { key: "saju", emoji: "🔮", label: "내 사주 번호", sub: "생일로 오늘의 번호 (관리자)", href: "/more/saju" as Href },
-      { key: "report", emoji: "📈", label: "내 번호 리포트", sub: "내 번호 × 회차 통계 (관리자)", href: "/more/report" as Href },
       { key: "exclude", emoji: "🚫", label: "번호 제외 뽑기", sub: "싫은 번호 빼고 뽑기 (관리자)", href: "/more/exclude" as Href },
       ...MENU_ITEMS,
       { key: "admin", emoji: "🛠️", label: "관리자", href: "/admin" as Href },
