@@ -17,8 +17,8 @@
 5. [x] **유저에게 "사주·리포트를 전체 공개해도 되는지" 물어보고 답을 받은 뒤** 관리자 조건을 푼다
    - `app/(app)/more/index.tsx` — `saju`, `report`를 `MENU_ITEMS`로 옮기고 설명의 "(관리자)" 삭제
    - `app/(app)/more/settings.tsx` — 리포트 주간 알림 줄의 관리자 조건
-   - `exclude`(번호 제외 뽑기)는 관리자 전용으로 둔다
-6. [ ] **2차 OTA** 후 `npm run ota:verify`
+   - `exclude`(번호 제외 뽑기)도 유저 요청으로 같이 공개했다
+6. [x] **2차 OTA** 후 `npm run ota:verify`
 7. [ ] 녹화
    ```
    node scripts/recordStoreVideo.mjs --check
