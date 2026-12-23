@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ScrollView, View, Text, Pressable, StyleSheet, Share, Alert } from "react-native";
 import { useRouter } from "expo-router";
+import { usePreventRemove } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LottoBall } from "@/components/LottoBall";
 import { colors, spacing, radius, cardShadow } from "@/constants/theme";
@@ -47,8 +48,7 @@ import { ELEMENT_HANJA, pillarText } from "@/features/saju/engine/ganzhi";
 // 있으면 자기 번호를 보려고 스크롤을 해야 한다. 게다가 사주는 게임 수가 쓰는 사람 수만큼
 // 늘어서 그 표의 코너 비교를 망친다 - 집계는 계속 보내되 표는 생성기 화면에 둔다.
 //
-// 2026-12-23에 뽑기 방식을 하나에서 여섯으로 늘리고(재물운·귀인·부족한 기운·올해 운·궁합),
-// 넣을 번호/뺄 번호, 한 번에 뽑을 게임 수, 그리고 번호 아래에 "사러 가기 좋은 날·시간"을
+// 2026-12-23에 뽑기 방식을 늘리고(재물운·귀인·부족한 기운·올해 운), 넣을 번호/뺄 번호와 번호 아래에 "사러 가기 좋은 날·시간"을
 // 붙였다. 방식을 바꿔도 앞서 뽑은 번호는 그대로 남는다(useSajuDaily가 방식별로 기억한다).
 //
 // 번호보다 원국(사주 네 기둥·오행)을 먼저 깐다. "이건 네 사주다"를 먼저 박아야 뒤의 번호가
@@ -77,34 +77,25 @@ export default function SajuScreen() {
 
   const birth = useBirthProfile((s) => s.birth);
   const setBirth = useBirthProfile((s) => s.setBirth);
-  const partner = useBirthProfile((s) => s.partner);
-  const setPartner = useBirthProfile((s) => s.setPartner);
   const daily = useSajuDaily();
   const addTickets = useMyLottoTickets((s) => s.addTickets);
   const credits = useDrawCredits();
   const [drawing, setDrawing] = useState(false);
+  // 생일을 고치는 중인지. **저장된 생일은 새 생일을 저장할 때만 바뀐다.** 예전에는 버튼을 누르는
+  // 순간 생일을 지워서, 그냥 뒤로 나가면 내 사주가 통째로 사라졌다(2026-12-24 실기기 버그).
+  const [editing, setEditing] = useState(false);
+  // 고치는 중의 뒤로가기(폰 버튼·상단 화살표·밀기)는 화면을 나가지 않고 내 사주로 돌아간다.
+  usePreventRemove(editing, () => setEditing(false));
   const [mode, setMode] = useState<SajuMode>("today");
   const [include, setInclude] = useState<number[]>([]);
   const [exclude, setExclude] = useState<number[]>([]);
-  const [perDraw, setPerDraw] = useState(1);
 
   // 생일이 안 바뀌면 원국도 안 바뀐다 - 태어난 순간으로 고정이라 매번 다시 셀 이유가 없다.
   const chart = useMemo(() => (birth ? chartOf(birth) : null), [birth]);
   const birthKey = useMemo(() => (birth ? birthKeyOf(birth) : ""), [birth]);
   const profile = useMemo(() => (chart ? analyzeElements(chart) : null), [chart]);
 
-  const options: SajuOptions = useMemo(
-    () => ({
-      mode,
-      include,
-      exclude,
-      partner: partner ? chartOf(partner) : null,
-      partnerKey: partner ? birthKeyOf(partner) : "",
-    }),
-    [mode, include, exclude, partner],
-  );
-  // 궁합은 상대 생일을 받기 전에는 뽑을 수 없다.
-  const needsPartner = mode === "match" && !partner;
+  const options: SajuOptions = useMemo(() => ({ mode, include, exclude }), [mode, include, exclude]);
 
   // "오늘 몇 번 뽑았나"는 날짜 **그리고 생일**로 묶는다. 날짜만으로 묶으면 생일을 고친
   // 뒤에도 회수가 남아서 새 사주로 들어가자마자 번호가 여러 개 뜬다(2026-12-21 실기기 버그).
@@ -118,9 +109,9 @@ export default function SajuScreen() {
   // 오늘 뽑은 조합 전부(0번째부터 nth번째까지). 다시 뽑아도 앞의 것이 사라지지 않는다 -
   // 다른 코너와 같은 동작이고, 저장할 때 한꺼번에 넣을 수 있다.
   const draws: SajuDraw[] = useMemo(() => {
-    if (!chart || needsPartner) return [];
+    if (!chart) return [];
     return drawSajuGames(chart, dateKey, birthKey, nth + 1, options);
-  }, [chart, dateKey, birthKey, nth, options, needsPartner]);
+  }, [chart, dateKey, birthKey, nth, options]);
 
   // 성적표 집계. 늘어난 만큼만 보낸다 - 앱을 다시 열어도 같은 번호를 또 세지 않는다
   // (저장소가 "오늘 몇 개까지 보냈는지"를 폰에 기억한다).
@@ -138,13 +129,13 @@ export default function SajuScreen() {
     setDrawing(true);
     try {
       const permission = await requestDraw(SAJU_SOURCE, drawNo);
-      useSajuDaily.getState().redraw(scopeKey, perDraw);
+      useSajuDaily.getState().redraw(scopeKey);
       const notice = drawNotice(permission);
-      if (notice) Alert.alert(`${perDraw}게임 더 뽑았어요`, notice);
+      if (notice) Alert.alert("한 게임 더 뽑았어요", notice);
     } finally {
       setDrawing(false);
     }
-  }, [drawing, drawNo, scopeKey, perDraw]);
+  }, [drawing, drawNo, scopeKey]);
 
   const modeLabel = SAJU_MODES.find((m) => m.id === mode)!.label;
   const share = useCallback(async () => {
@@ -191,6 +182,22 @@ export default function SajuScreen() {
           </View>
           <BirthForm onSubmit={setBirth} />
         </>
+      ) : editing ? (
+        <>
+          <View style={styles.header}>
+            <Text style={[styles.title, { fontSize: getResponsiveFontSize(20, breakpoint) }]}>내 생일 고치기</Text>
+            <Text style={styles.subtitle}>저장을 눌러야 바뀌어요. 그냥 돌아가면 지금 생일 그대로예요.</Text>
+          </View>
+          <BirthForm
+            initial={birth}
+            submitLabel="이 생일로 저장"
+            onSubmit={(next) => {
+              setBirth(next);
+              setEditing(false);
+            }}
+            onCancel={() => setEditing(false)}
+          />
+        </>
       ) : (
         <>
           <SajuHeader chart={chart} profile={profile} drawNo={drawNo} dateKey={dateKey} breakpoint={breakpoint} />
@@ -201,35 +208,17 @@ export default function SajuScreen() {
             onIncludeChange={setInclude}
             exclude={exclude}
             onExcludeChange={setExclude}
-            perDraw={perDraw}
-            onPerDrawChange={setPerDraw}
           />
-          {needsPartner ? (
-            <>
-              <Text style={styles.subtitle}>같이 번호를 고를 상대의 생일을 넣어주세요.</Text>
-              <BirthForm onSubmit={setPartner} submitLabel="궁합 번호 받기" />
-            </>
-          ) : (
-            <SajuResult
-              draws={draws}
-              drawNo={drawNo}
-              drawing={drawing}
-              perDraw={perDraw}
-              needsAd={needsAdForDraw(credits, SAJU_SOURCE, drawNo)}
-              onDraw={reroll}
-              onSave={save}
-              onShare={share}
-            />
-          )}
-          {mode === "match" && partner && (
-            <Pressable
-              style={styles.edit}
-              onPress={() => useBirthProfile.getState().clearPartner()}
-              accessibilityRole="button"
-            >
-              <Text style={styles.editText}>상대 생일 다시 넣기</Text>
-            </Pressable>
-          )}
+          <SajuResult
+            draws={draws}
+            modeLabel={modeLabel}
+            drawNo={drawNo}
+            drawing={drawing}
+            needsAd={needsAdForDraw(credits, SAJU_SOURCE, drawNo)}
+            onDraw={reroll}
+            onSave={save}
+            onShare={share}
+          />
           <LuckyCard
             chart={chart}
             profile={profile}
@@ -239,10 +228,10 @@ export default function SajuScreen() {
           />
           <Pressable
             style={styles.edit}
-            onPress={() => useBirthProfile.getState().clearBirth()}
+            onPress={() => setEditing(true)}
             accessibilityRole="button"
           >
-            <Text style={styles.editText}>내 생일 다시 넣기</Text>
+            <Text style={styles.editText}>내 생일 고치기</Text>
           </Pressable>
         </>
       )}
@@ -313,38 +302,37 @@ function SajuHeader({
 
 function SajuResult({
   draws,
+  modeLabel,
   drawNo,
   drawing,
-  perDraw,
   needsAd,
   onDraw,
   onSave,
   onShare,
 }: {
   draws: SajuDraw[];
+  modeLabel: string;
   drawNo: number;
   drawing: boolean;
-  perDraw: number;
   needsAd: boolean;
   onDraw: () => void;
   onSave: () => void;
   onShare: () => void;
 }) {
-  // 풀이는 한 게임만 펼친다. 다섯 게임을 다 풀면 서른 줄이라 번호가 묻힌다.
-  const [opened, setOpened] = useState(0);
-
   return (
     <>
       <View style={styles.card}>
+        {/* 어느 방식의 번호인지 제목에 박는다. 안 적으면 다른 방식 번호까지 한데 섞인 것으로
+            읽힌다(2026-12-24 실기기 지적). */}
+        <Text style={styles.cardLabel}>
+          {modeLabel}으로 뽑은 번호 {draws.length}게임
+        </Text>
         <Text style={styles.reason}>{draws[0]?.reason}</Text>
 
+        {/* 풀이는 모든 게임에 붙인다. 첫 게임만 펼치고 나머지를 눌러서 열게 했더니
+            "왜 1번만 풀이가 있냐"가 됐다(2026-12-24). 두 줄로 나눠 세 줄이면 끝난다. */}
         {draws.map((d, i) => (
-          <Pressable
-            key={i}
-            onPress={() => setOpened(opened === i ? -1 : i)}
-            accessibilityRole="button"
-            accessibilityLabel={`${i + 1}번째 게임 풀이 ${opened === i ? "접기" : "보기"}`}
-          >
+          <View key={i} style={[styles.gameBlock, i > 0 && styles.gameDivider]}>
             <View style={styles.game}>
               <Text style={styles.letter}>{i + 1}</Text>
               <View style={styles.balls}>
@@ -353,27 +341,25 @@ function SajuResult({
                 ))}
               </View>
             </View>
-            {opened === i && (
-              <View style={styles.picks}>
-                {d.picks.map((p) => (
-                  <Text key={p.number} style={styles.pick}>
-                    <Text style={styles.strong}>{p.number}</Text> {p.element}({ELEMENT_HANJA[p.element]}) ·{" "}
-                    {p.why.length > 0 ? p.why.join(", ") : "고르게 섞은 번호"}
-                  </Text>
-                ))}
-              </View>
-            )}
-          </Pressable>
+            <View style={styles.picks}>
+              {d.picks.map((p) => (
+                <Text key={p.number} style={styles.pick}>
+                  <Text style={styles.strong}>{p.number}</Text> {p.element} ·{" "}
+                  {p.why.length > 0 ? p.why.join(", ") : "고르게 섞음"}
+                </Text>
+              ))}
+            </View>
+          </View>
         ))}
         {/* 토요일 추첨이 끝난 뒤에 열면 같은 번호라도 다음 회차용이 된다 - 어느 추첨인지
             적어두지 않으면 헷갈린다. */}
-        <Text style={styles.drawNote}>{drawNo}회 추첨에 쓸 번호예요. 게임을 누르면 번호 풀이가 나와요.</Text>
+        <Text style={styles.drawNote}>{drawNo}회 추첨에 쓸 번호예요.</Text>
       </View>
 
       <GeneratorActions
         drawn={draws.length}
         drawing={drawing}
-        drawLabel={drawing ? "잠시만요…" : drawButtonLabel(`${perDraw}게임 더 뽑기`, needsAd)}
+        drawLabel={drawing ? "잠시만요…" : drawButtonLabel("한 게임 더 뽑기", needsAd)}
         onDraw={onDraw}
         onSave={onSave}
         onShare={onShare}
@@ -414,8 +400,10 @@ const styles = StyleSheet.create({
   game: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingVertical: 2 },
   letter: { width: 16, fontSize: 15, fontWeight: "700", color: colors.textSecondary },
   balls: { flexDirection: "row", flexWrap: "wrap", gap: 6, flex: 1 },
-  picks: { marginLeft: 28, marginVertical: spacing.xs, gap: 2 },
-  pick: { fontSize: 12, lineHeight: 18, color: colors.textSecondary },
+  gameBlock: { paddingVertical: spacing.xs },
+  gameDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: spacing.sm },
+  picks: { flexDirection: "row", flexWrap: "wrap", marginLeft: 28, marginTop: spacing.xs, rowGap: 2 },
+  pick: { width: "50%", paddingRight: spacing.xs, fontSize: 12, lineHeight: 17, color: colors.textSecondary },
   drawNote: { fontSize: 12, color: colors.textMuted, marginTop: spacing.xs },
   // 흐린 회색 밑줄 글자는 눌러도 되는 자리로 안 읽힌다(2026-12-21 실기기 지적).
   edit: {

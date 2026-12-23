@@ -65,10 +65,13 @@ function Toggle<T extends string>({
 export function BirthForm({
   initial,
   onSubmit,
+  onCancel,
   submitLabel = "내 번호 받기",
 }: {
   initial?: BirthInput | null;
   onSubmit: (birth: BirthInput) => void;
+  /** 고치러 들어온 경우에만 준다. 아무것도 안 바꾸고 원래 화면으로 돌아가는 버튼이 생긴다. */
+  onCancel?: () => void;
   submitLabel?: string;
 }) {
   const [calendar, setCalendar] = useState<"양력" | "음력">(initial?.calendar ?? "양력");
@@ -183,6 +186,11 @@ export function BirthForm({
       >
         <Text style={styles.submitText}>{submitLabel}</Text>
       </Pressable>
+      {onCancel && (
+        <Pressable style={styles.cancel} onPress={onCancel} accessibilityRole="button">
+          <Text style={styles.cancelText}>안 바꾸고 돌아가기</Text>
+        </Pressable>
+      )}
 
       <Text style={styles.privacy}>
         생일은 이 폰에만 저장되고 서버로 보내지 않아요. 번호는 폰 안에서 계산해요.
@@ -229,5 +237,7 @@ const styles = StyleSheet.create({
   },
   submitDisabled: { opacity: 0.4 },
   submitText: { fontSize: 16, fontWeight: "700", color: colors.surface },
+  cancel: { paddingVertical: spacing.md, alignItems: "center" },
+  cancelText: { fontSize: 14, fontWeight: "600", color: colors.textSecondary },
   privacy: { fontSize: 11, color: colors.textMuted, lineHeight: 16, marginTop: spacing.xs },
 });

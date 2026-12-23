@@ -4,11 +4,9 @@ import { NumberPicker } from "@/components/NumberPicker";
 import { colors, spacing, radius, cardShadow } from "@/constants/theme";
 import { MAX_EXCLUDE, MAX_INCLUDE, SAJU_MODES, type SajuMode } from "../sajuNumbers";
 
-// 무엇을 근거로, 몇 게임을, 어떤 번호를 넣고 빼서 뽑을지 고르는 카드.
+// 무엇을 근거로, 어떤 번호를 넣고 빼서 뽑을지 고르는 카드.
 //
 // 번호 격자는 접어둔다. 45칸을 항상 펼치면 정작 뽑힌 번호가 화면 밖으로 밀린다.
-
-const PER_DRAW = [1, 3, 5] as const;
 
 type Panel = "include" | "exclude";
 
@@ -19,8 +17,6 @@ export function DrawOptionsCard({
   onIncludeChange,
   exclude,
   onExcludeChange,
-  perDraw,
-  onPerDrawChange,
 }: {
   mode: SajuMode;
   onModeChange: (mode: SajuMode) => void;
@@ -28,8 +24,6 @@ export function DrawOptionsCard({
   onIncludeChange: (numbers: number[]) => void;
   exclude: number[];
   onExcludeChange: (numbers: number[]) => void;
-  perDraw: number;
-  onPerDrawChange: (count: number) => void;
 }) {
   const [panel, setPanel] = useState<Panel | null>(null);
   const toggle = (next: Panel) => setPanel(panel === next ? null : next);
@@ -53,13 +47,6 @@ export function DrawOptionsCard({
         ))}
       </View>
       <Text style={styles.note}>{SAJU_MODES.find((m) => m.id === mode)!.sub}</Text>
-
-      <Text style={[styles.label, styles.next]}>한 번에 뽑을 게임</Text>
-      <View style={styles.chipRow}>
-        {PER_DRAW.map((n) => (
-          <Chip key={n} label={`${n}게임`} on={n === perDraw} onPress={() => onPerDrawChange(n)} />
-        ))}
-      </View>
 
       <Text style={[styles.label, styles.next]}>넣고 뺄 번호</Text>
       <View style={styles.chipRow}>

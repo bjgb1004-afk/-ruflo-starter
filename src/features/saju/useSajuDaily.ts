@@ -20,8 +20,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 // `useDrawCredits`와 모양이 비슷하지만 그건 **회차** 기준이고 이건 **날짜** 기준이다
 // (사주 번호는 매일 바뀌고 회차는 주 1회 바뀐다).
 //
-// 2026-12-23: 뽑기 방식이 여섯 가지로 늘면서 열쇠 하나로는 모자라게 됐다. 하나만 들고
-// 있으면 재물 → 궁합 → 재물로 오갈 때마다 회수가 사라지고 같은 번호가 집계에 또 쌓인다.
+// 2026-12-23: 뽑기 방식이 여러 가지로 늘면서 열쇠 하나로는 모자라게 됐다. 하나만 들고
+// 있으면 재물 → 귀인 → 재물로 오갈 때마다 회수가 사라지고 같은 번호가 집계에 또 쌓인다.
 // 그래서 열쇠별로 따로 들고, 날짜가 지난 것만 버린다.
 
 interface Scope {
@@ -45,8 +45,8 @@ export interface SajuDailyState {
   scopes: Record<string, Scope>;
   /** 지금 상태를 읽는다. 처음 보는 열쇠면 처음 값을 준다. */
   today: (scopeKey: string) => Scope;
-  /** 다시 뽑기. 회수를 `count`만큼 올리고 올라간 값을 준다. */
-  redraw: (scopeKey: string, count?: number) => number;
+  /** 다시 뽑기. 회수를 하나 올리고 올라간 값을 준다. */
+  redraw: (scopeKey: string) => number;
   /**
    * `count`개까지 보냈다고 표시하고, **이번에 새로 보내야 할 개수**를 준다.
    * 이미 그만큼 보냈으면 0이다(= 보내지 말 것).
@@ -67,9 +67,9 @@ export const useSajuDaily = create<SajuDailyState>()(
 
       today: (scopeKey) => get().scopes[scopeKey] ?? EMPTY,
 
-      redraw: (scopeKey, count = 1) => {
+      redraw: (scopeKey) => {
         const current = get().today(scopeKey);
-        const nth = current.nth + count;
+        const nth = current.nth + 1;
         set({ scopes: { ...keepSameDay(get().scopes, scopeKey), [scopeKey]: { ...current, nth } } });
         return nth;
       },

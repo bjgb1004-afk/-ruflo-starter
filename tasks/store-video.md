@@ -19,6 +19,11 @@
    - `app/(app)/more/settings.tsx` — 리포트 주간 알림 줄의 관리자 조건
    - `exclude`(번호 제외 뽑기)도 유저 요청으로 같이 공개했다
 6. [x] **2차 OTA** 후 `npm run ota:verify`
+6-1. [ ] **3차 배포가 먼저다(2026-12-24 사주 화면 정리).** 이미 고쳐진 파일을 커밋하고
+   `npm run ota -- "사주 화면 정리, 생일 고치기 뒤로가기 버그 수정"` → 폰에서 확인:
+   - 궁합·"한 번에 뽑을 게임"이 없고, 모든 게임 밑에 번호 풀이가 나온다
+   - "내 생일 고치기" → 아무것도 안 하고 뒤로가기(폰 버튼·상단 화살표 둘 다) → 내 사주로 돌아온다
+   - 이 배포 **전에** 찍은 사주 장면은 못 쓴다: `node scripts/recordStoreVideo.mjs saju`로 다시 찍는다
 7. [ ] 녹화
    ```
    node scripts/recordStoreVideo.mjs --check

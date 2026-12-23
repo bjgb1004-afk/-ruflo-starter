@@ -90,18 +90,19 @@ describe("날짜가 넘어가면", () => {
 
 describe("뽑기 방식을 오갈 때", () => {
   const 재물 = `${오늘}|wealth`;
-  const 궁합 = `${오늘}|match`;
+  const 귀인 = `${오늘}|noble`;
 
   it("다른 방식을 보고 돌아와도 회수가 남아 있다", () => {
-    useSajuDaily.getState().redraw(재물, 5);
-    useSajuDaily.getState().redraw(궁합);
-    expect(useSajuDaily.getState().today(재물).nth).toBe(5);
-    expect(useSajuDaily.getState().today(궁합).nth).toBe(1);
+    useSajuDaily.getState().redraw(재물);
+    useSajuDaily.getState().redraw(재물);
+    useSajuDaily.getState().redraw(귀인);
+    expect(useSajuDaily.getState().today(재물).nth).toBe(2);
+    expect(useSajuDaily.getState().today(귀인).nth).toBe(1);
   });
 
   it("돌아왔을 때 같은 번호를 또 세지 않는다", () => {
     expect(useSajuDaily.getState().markRecorded(재물, 1)).toBe(1);
-    expect(useSajuDaily.getState().markRecorded(궁합, 1)).toBe(1);
+    expect(useSajuDaily.getState().markRecorded(귀인, 1)).toBe(1);
     expect(useSajuDaily.getState().markRecorded(재물, 1)).toBe(0);
   });
 

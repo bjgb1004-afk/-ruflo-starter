@@ -52,10 +52,11 @@ export function numbersOfElement(element: Element): number[] {
 }
 
 /**
- * 무엇을 근거로 뽑을지. 2026-12-23에 하나(오늘의 기운)에서 여섯으로 늘렸다.
- * 여섯 다 이미 있던 사주 계산에서 나온다 - 이름만 다른 무작위를 만들지 않는다.
+ * 무엇을 근거로 뽑을지. 2026-12-23에 하나(오늘의 기운)에서 여럿으로 늘렸다.
+ * 전부 이미 있던 사주 계산에서 나온다 - 이름만 다른 무작위를 만들지 않는다.
+ * 궁합(두 사람 생일)은 필요 없다는 판단으로 2026-12-24에 뺐다.
  */
-export type SajuMode = "today" | "wealth" | "noble" | "fill" | "luck" | "match";
+export type SajuMode = "today" | "wealth" | "noble" | "fill" | "luck";
 
 export const SAJU_MODES: readonly { id: SajuMode; label: string; sub: string }[] = [
   { id: "today", label: "오늘의 기운", sub: "내게 필요한 기운과 오늘 일진" },
@@ -63,15 +64,10 @@ export const SAJU_MODES: readonly { id: SajuMode; label: string; sub: string }[]
   { id: "noble", label: "귀인", sub: "나를 돕는 천을귀인 띠의 자리" },
   { id: "fill", label: "부족한 기운", sub: "내 사주에 가장 적은 오행 채우기" },
   { id: "luck", label: "올해 운", sub: "지금 대운과 올해 세운의 기운" },
-  { id: "match", label: "궁합", sub: "두 사람에게 필요한 기운을 같이" },
 ];
 
 export interface SajuOptions {
   mode?: SajuMode;
-  /** 궁합 상대의 원국. mode가 match일 때만 쓴다. */
-  partner?: Chart | null;
-  /** 상대 생일의 씨앗 문자열(birthKeyOf). 상대가 바뀌면 번호도 바뀌어야 한다. */
-  partnerKey?: string;
   /** 꼭 넣을 번호. */
   include?: readonly number[];
   /** 뺄 번호. */
@@ -212,21 +208,6 @@ function basisOf(
         reason: `지금 내 대운은 ${pillarText(major)} 대운, 올해는 ${pillarText(year)}년이에요. 두 운에 든 기운의 번호를 더 담았어요`,
       };
     }
-    case "match": {
-      if (!options.partner) throw new Error("궁합 번호에는 상대 사주가 필요하다");
-      const theirs = analyzeElements(options.partner).favorable;
-      return {
-        boosts: [
-          elementBoost(profile.favorable, WEIGHT.main, "나에게 필요"),
-          elementBoost(theirs, WEIGHT.main, "상대에게 필요"),
-          ...day,
-        ],
-        reason:
-          theirs === profile.favorable
-            ? `두 사람 다 ${withHanja(theirs)} 기운이 필요해요. 그 번호를 훨씬 더 담았어요`
-            : `나는 ${withHanja(profile.favorable)}, 상대는 ${withHanja(theirs)} 기운이 필요해요. 두 기운의 번호를 같이 담았어요`,
-      };
-    }
     default:
       return {
         boosts: [
@@ -287,7 +268,6 @@ export function optionsKeyOf(options: SajuOptions = {}): string {
   const exclude = list(options.exclude);
   return [
     mode === "today" ? "" : `|${mode}`,
-    mode === "match" ? `|${options.partnerKey ?? ""}` : "",
     include ? `|+${include}` : "",
     exclude ? `|-${exclude}` : "",
   ].join("");

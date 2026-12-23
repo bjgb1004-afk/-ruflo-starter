@@ -127,7 +127,6 @@ describe("근거", () => {
 });
 
 describe("뽑기 방식", () => {
-  const 짝: SajuOptions = { partner: chartOf(사람B), partnerKey: birthKeyOf(사람B) };
   const games = (options: SajuOptions, count = 5, dateKey = 오늘) =>
     drawSajuGames(chartOf(사람A), dateKey, birthKeyOf(사람A), count, options);
 
@@ -137,9 +136,9 @@ describe("뽑기 방식", () => {
     expect(games({}, 3).map((g) => g.numbers)).toEqual(GOLDEN);
   });
 
-  it("여섯 방식 모두 올바른 번호와 근거를 준다", () => {
+  it("모든 방식이 올바른 번호와 근거를 준다", () => {
     for (const { id } of SAJU_MODES) {
-      for (const g of games({ ...짝, mode: id })) {
+      for (const g of games({ mode: id })) {
         expect(passesCommonFilters(g.numbers)).toBe(true);
         expect(g.reason.length).toBeGreaterThan(0);
         expect(g.picks.map((p) => p.number)).toEqual(g.numbers);
@@ -148,7 +147,7 @@ describe("뽑기 방식", () => {
   });
 
   it("방식이 다르면 번호도 다르다", () => {
-    const first = SAJU_MODES.map(({ id }) => games({ ...짝, mode: id }, 1)[0].numbers.join(","));
+    const first = SAJU_MODES.map(({ id }) => games({ mode: id }, 1)[0].numbers.join(","));
     expect(new Set(first).size).toBe(SAJU_MODES.length);
   });
 
@@ -161,10 +160,9 @@ describe("뽑기 방식", () => {
       noble: ["귀인 양", "귀인 소", "귀인 쥐", "귀인 원숭이", "귀인 돼지", "귀인 닭", "귀인 뱀", "귀인 토끼", "귀인 호랑이", "귀인 말"],
       fill: ["부족한 기운"],
       luck: ["대운", "세운"],
-      match: ["나에게 필요", "상대에게 필요"],
     };
     for (const { id } of SAJU_MODES) {
-      const picks = games({ ...짝, mode: id }, 200).flatMap((g) => g.picks);
+      const picks = games({ mode: id }, 200).flatMap((g) => g.picks);
       const hit = picks.filter((p) => p.why.some((w) => mainWhy[id].includes(w)));
       const pool = new Set(hit.map((p) => p.number)).size / 45;
       expect(hit.length / picks.length).toBeGreaterThan(pool * 1.15);
@@ -176,14 +174,6 @@ describe("뽑기 방식", () => {
     const ten = games({ mode: "wealth" }, 10).map((g) => g.numbers.join(","));
     expect(ten.slice(0, 5)).toEqual(five);
     expect(new Set(ten).size).toBe(10);
-  });
-
-  it("궁합은 상대가 있어야 하고, 상대가 바뀌면 번호가 바뀐다", () => {
-    expect(() => games({ mode: "match" })).toThrow();
-    const 다른짝 = { ...사람B, day: 4 };
-    expect(games({ mode: "match", ...짝 }, 1)[0].numbers).not.toEqual(
-      games({ mode: "match", partner: chartOf(다른짝), partnerKey: birthKeyOf(다른짝) }, 1)[0].numbers,
-    );
   });
 });
 
