@@ -57,3 +57,6 @@ AI 라벨은 아이콘·그래픽 이미지·영상에 그대로 붙인다. 앱 
 - `map`은 현재 위치가 찍혀서 안 찍었다. 기존 캡처를 쓰거나, 집 밖에서 `node scripts/recordStoreVideo.mjs map`
 - `replay`는 스크립트로 열면 고른 번호가 사라져서, 번호를 고른 뒤 "돌려보기"를 누르는 장면을 따로 찍었다
 - 모든 장면 아래쪽(화면 높이 2045px부터)에 광고가 있다. 편집할 때 자른다
+
+편집: `node scripts/editStoreVideo.mjs` → `assets/footage/bokgwon_preview_v2.mp4` (39초). QR·지도·끝 화면은 이전 영상에서 잘라 썼다.
+남은 것: 유저 확인 → 유튜브 일부 공개 업로드 → Play Console 영상 주소 교체.
