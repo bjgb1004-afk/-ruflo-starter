@@ -1,6 +1,14 @@
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import { useNotificationSettings } from "@/features/notifications/useNotificationSettings";
+import { useMyLottoTickets } from "./useMyLottoTickets";
+
+// ⚠️ **시각을 정해 예약하는 알림에는 content.data를 달지 않는다.** 달면 저장이 통째로 실패한다.
+// 릴리스 빌드의 코드 축소(R8)가 expo-notifications의 저장 코드(NotificationContent.writeObject)를
+// 지워서, data(JSONObject)를 저장하려는 순간 "Failed to schedule the notification.
+// org.json.JSONObject"가 난다. 2026-09-18 빌드부터 석 달 동안 예약 알림이 하나도 안 갔다
+// (2026-12-25 확인). 개발 빌드에서는 멀쩡하다. 알림의 종류는 identifier로 구별한다
+// (notificationRoute.ts의 notificationType). 즉시 보내는 알림은 저장을 안 거쳐 data를 달아도 된다.
 
 // 로또 6/45는 1회차(2002-12-07 20:45 KST)부터 매주 토요일 같은 시각에 추첨한다.
 // 회차 번호만으로 추첨 일시를 역산할 수 있어, 아직 draw_history에 없는(미래) 회차라도
@@ -44,7 +52,6 @@ export async function scheduleDrawReminder(drawNo: number): Promise<void> {
       title: "🎟️ 오늘은 로또 추첨일이에요!",
       body: `${drawNo}회 추첨 결과가 곧 나와요. 내 복권 보관함에서 당첨을 확인해보세요.`,
       sound: true,
-      data: { type: "draw-reminder", drawNo },
     },
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DATE,
@@ -68,8 +75,8 @@ export async function scheduleDrawReminder(drawNo: number): Promise<void> {
 // 최신 숫자를 박아야 해서다 - 이 알림은 "오늘이 추첨일"이라는 사실 자체가 내용이라
 // 숫자가 없어도 성립하므로 반복을 쓸 수 있다).
 //
-// data.type을 일부러 다르게 둔다. 같은 "draw-reminder"로 두면 cancelAllDrawReminders가
-// 이것까지 쓸어가 "저장한 번호 알림"과 "주간 추첨 알림"이 한 스위치에 묶여버린다 -
+// identifier를 회차 번호가 아닌 말로 끝낸다. cancelAllDrawReminders는 "draw-reminder-숫자"만
+// 지우므로 이건 안 건드린다 - 같이 지우면 "저장한 번호 알림"과 "주간 추첨 알림"이 한 스위치에 묶여버린다 -
 // 유저 눈에 둘은 다른 알림이고 설정에도 따로 있다.
 const WEEKLY_REMINDER_ID = "draw-reminder-weekly";
 const DRAW_WEEKDAY = 7; // 1=일 … 7=토
@@ -103,7 +110,6 @@ export async function scheduleWeeklyDrawReminder(): Promise<void> {
       // 다음 주부터 틀린 회차를 말하게 된다.
       body: "판매는 저녁 8시까지, 당첨번호는 8시 45분쯤 나와요.",
       sound: true,
-      data: { type: "draw-reminder-weekly" },
     },
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
@@ -129,28 +135,25 @@ export async function cancelWeeklyDrawReminder(): Promise<void> {
  *
  * 주간 추첨 알림(draw-reminder-weekly)은 여기서 안 지운다 - 별개 스위치이고
  * cancelWeeklyDrawReminder가 따로 맡는다.
- *
- * identifier 규칙을 믿지 않고 data.type으로 고른다 - 옛 규칙으로 예약된 것도 같이
- * 지워야 하기 때문이다(아래 cleanupLegacyDrawReminders 참고).
  */
 export async function cancelAllDrawReminders(): Promise<void> {
   const all = await Notifications.getAllScheduledNotificationsAsync();
   for (const n of all) {
-    if (n.content.data?.type !== "draw-reminder") continue;
+    if (!/^draw-reminder-\d+$/.test(n.identifier)) continue;
     await Notifications.cancelScheduledNotificationAsync(n.identifier);
   }
 }
 
-// identifier 고정 전(위 fix 이전)에 예약된 알림은 회차마다 겹쳐 쌓여있을 수 있다 - 앱 시작
-// 시 한 번 훑어서, 지금 규칙(identifier: draw-reminder-{drawNo})과 다른 옛 예약을 지운다.
-// 다음에 그 회차 용지를 다시 스캔하면 scheduleDrawReminder가 새 규칙으로 깨끗하게 재예약한다.
-export async function cleanupLegacyDrawReminders(): Promise<void> {
-  const all = await Notifications.getAllScheduledNotificationsAsync();
-  for (const n of all) {
-    const drawNo = n.content.data?.drawNo;
-    if (n.content.data?.type !== "draw-reminder" || typeof drawNo !== "number") continue;
-    if (n.identifier !== `draw-reminder-${drawNo}`) {
-      await Notifications.cancelScheduledNotificationAsync(n.identifier);
-    }
-  }
+/**
+ * 보관함에 있는 아직 추첨 전 회차의 알림을 다시 건다. 앱 시작 시 한 번 부른다.
+ *
+ * 저장하는 순간에만 예약하면, 그때 실패했거나 앱 업데이트로 예약이 날아간 회차는 영영 안 울린다.
+ * identifier가 회차마다 고정이라 여러 번 불러도 쌓이지 않는다.
+ */
+export async function restoreDrawReminders(): Promise<void> {
+  const { granted } = await Notifications.getPermissionsAsync();
+  if (!granted) return;
+
+  const drawNos = new Set(Object.values(useMyLottoTickets.getState().tickets).map((t) => t.drawNo));
+  for (const drawNo of drawNos) await scheduleDrawReminder(drawNo);
 }

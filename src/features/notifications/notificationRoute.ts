@@ -2,11 +2,8 @@
 // 이동 자체(useNotificationRouting)는 "화면이 준비됐는가" 같은 타이밍이 섞여 있어
 // 테스트하기 나쁘다.
 //
-// 알림마다 content.data.type을 심어두는 규칙이 이미 있다(drawReminders.ts:47 등).
-// 여기서는 그 type만 보고 경로를 고른다.
-
-/** 서버 푸시(sendMylottoNotifications.ts)에는 data가 아예 없다 - 그 경우의 기본 도착지. */
-const FALLBACK = "/mylotto";
+// 종류를 아는 길이 둘이다. 바로 보내는 알림과 서버 푸시는 data.type을 달고, 시각을 정해
+// 예약하는 알림은 data를 달 수 없어(drawReminders.ts 맨 위) identifier가 곧 종류다.
 
 const BY_TYPE: Record<string, string> = {
   // 추첨일 리마인더는 "오늘 결과 나와요"다. 홈이 곧 "내가 됐나?"의 답 화면이라 홈으로
@@ -15,28 +12,28 @@ const BY_TYPE: Record<string, string> = {
   "draw-reminder-weekly": "/",
   // 당첨 알림은 "어느 장이 됐는지"를 봐야 하므로 보관함 전체 목록으로.
   "win-alert": "/mylotto",
-  // 서버 결과 푸시(sendMylottoNotifications.ts). 아래 FALLBACK과 같은 곳이지만, 서버가
-  // type을 달기 시작하면 FALLBACK 경로를 안 타므로 이름을 여기 적어둬야 한다 - 없으면
-  // "모르는 type"이 되어 아무 데도 안 간다. data가 없는 옛 발송분은 계속 FALLBACK으로
-  // 같은 곳에 가므로, 두 형태가 섞여 있어도 동작이 같다.
+  // 서버 결과 푸시(sendMylottoNotifications.ts). type이 없는 옛 발송분도 notificationType이
+  // 이 이름으로 바꿔주므로 같은 곳에 간다.
   "draw-result": "/mylotto",
   "spitto-weekly": "/more/spitto",
   "ranking-weekly": "/ranking",
   "report-weekly": "/more/report",
 };
 
-/**
- * 알림 payload의 data에서 갈 곳을 고른다. 모르는 type이면 null - 아무 데로나
- * 보내느니 그 자리에 머무는 게 낫다.
- *
- * data가 비어 있으면(= 서버 결과 푸시) 보관함으로 보낸다. 로컬 알림은 전부 type을
- * 달고 있으므로 이 기본값과 겹치지 않는다.
- */
-export function notificationRoute(data: unknown): string | null {
-  if (data == null || typeof data !== "object") return FALLBACK;
+/** 알림의 종류. data.type이 없으면 identifier로 알아내고, 둘 다 아니면 옛 서버 결과 푸시다. */
+export function notificationType(data: unknown, identifier: string): string {
+  const type = (data as { type?: unknown } | null | undefined)?.type;
+  if (typeof type === "string") return type;
+  if (/^draw-reminder-\d+$/.test(identifier)) return "draw-reminder";
+  return identifier in BY_TYPE ? identifier : "draw-result";
+}
 
-  const type = (data as { type?: unknown }).type;
-  if (typeof type !== "string") return FALLBACK;
+/**
+ * 알림을 눌렀을 때 갈 곳을 고른다. 모르는 종류면 null - 아무 데로나 보내느니 그 자리에
+ * 머무는 게 낫다.
+ */
+export function notificationRoute(data: unknown, identifier = ""): string | null {
+  const type = notificationType(data, identifier);
 
   // 명당 도착 알림만 대상이 매번 달라서 경로에 판매점 id를 끼워 넣는다.
   if (type === "geofence-arrival") {

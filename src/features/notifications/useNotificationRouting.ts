@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import * as Notifications from "expo-notifications";
 import { useRouter, useRootNavigationState } from "expo-router";
 import { logEvent } from "@/lib/analytics";
-import { notificationRoute } from "./notificationRoute";
+import { notificationRoute, notificationType } from "./notificationRoute";
 
 // 알림을 눌러서 들어왔으면 그 알림이 가리키는 화면으로 보낸다. 2026-12 전까지는 이
 // 처리가 아예 없어서, 당첨 알림을 받고도 어느 장이 됐는지 직접 찾아 들어가야 했다.
@@ -33,12 +33,8 @@ export function useNotificationRouting() {
     handledRef.current = key;
 
     const data = request.content.data;
-    const path = notificationRoute(data);
-
-    const type = typeof (data as { type?: unknown } | null)?.type === "string"
-      ? ((data as { type: string }).type)
-      : "draw-result"; // data가 없는 건 서버 결과 푸시뿐이다
-    logEvent("notification_click", { type });
+    const path = notificationRoute(data, request.identifier);
+    logEvent("notification_click", { type: notificationType(data, request.identifier) });
 
     if (!path) return;
     // push가 아니라 navigate: 같은 화면을 여러 장 쌓지 않는다(알림을 연달아 누르는 경우).

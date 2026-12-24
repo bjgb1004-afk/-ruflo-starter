@@ -59,7 +59,7 @@ export async function scheduleSpittoWeeklyReminder(): Promise<void> {
       title: "🎟️ 이번 주 스피또 1등 잔여",
       body,
       sound: true,
-      data: { type: "spitto-weekly" },
+      // data를 달지 않는다 - 달면 예약 저장이 실패한다(drawReminders.ts 맨 위). 종류는 identifier로 안다.
     },
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DATE,

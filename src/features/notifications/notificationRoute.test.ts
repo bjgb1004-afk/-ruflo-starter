@@ -12,6 +12,16 @@ describe("notificationRoute", () => {
     expect(notificationRoute({ type: "report-weekly" })).toBe("/more/report");
   });
 
+  // 예약 알림은 data를 달 수 없다(drawReminders.ts 맨 위). identifier만으로 같은 곳에 가야 한다.
+  it("data 없는 예약 알림은 identifier로 찾아간다", () => {
+    expect(notificationRoute(null, "draw-reminder-1256")).toBe("/");
+    expect(notificationRoute({}, "draw-reminder-weekly")).toBe("/");
+    expect(notificationRoute(undefined, "spitto-weekly")).toBe("/more/spitto");
+    expect(notificationRoute(null, "ranking-weekly")).toBe("/ranking");
+    expect(notificationRoute(null, "report-weekly")).toBe("/more/report");
+    expect(notificationRoute(null, "0:1766600000%abc")).toBe("/mylotto");
+  });
+
   // 서버 푸시(sendMylottoNotifications.ts)는 예전에 {to,sound,title,body}만 보내 data가
   // 없었다. 그 발송분이 아직 폰에 남아 있을 수 있어 기본값을 유지한다 - 내 번호 결과니까
   // 보관함이다.

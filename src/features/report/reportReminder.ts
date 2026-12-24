@@ -65,7 +65,7 @@ export async function scheduleReportWeeklyReminder(): Promise<void> {
       title: "📈 이번 주 내 번호 리포트",
       body,
       sound: true,
-      data: { type: "report-weekly" },
+      // data를 달지 않는다 - 달면 예약 저장이 실패한다(drawReminders.ts 맨 위). 종류는 identifier로 안다.
     },
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DATE,

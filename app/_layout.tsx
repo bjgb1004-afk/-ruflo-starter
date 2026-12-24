@@ -19,11 +19,15 @@ import { logAppOpen, logEvent, logScreenView } from "@/lib/analytics";
 import { checkForNativeUpdate } from "@/lib/inAppUpdate";
 import { recordLaunch } from "@/lib/storeReview";
 import { reportError } from "@/lib/errorLog";
+import { useHydrated } from "@/lib/useHydrated";
+import { useFavorites } from "@/features/favorites/useFavorites";
+import { useMyLottoTickets } from "@/features/mylotto/useMyLottoTickets";
+import { useNotificationSettings } from "@/features/notifications/useNotificationSettings";
 import { canReloadAfterDownload, canReloadOnReturn } from "@/lib/otaReload";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/features/auth/useAuth";
 import { useFavoritesCloudSync } from "@/features/favorites/useFavoritesCloudSync";
-import { cleanupLegacyDrawReminders, scheduleWeeklyDrawReminder } from "@/features/mylotto/drawReminders";
+import { restoreDrawReminders, scheduleWeeklyDrawReminder } from "@/features/mylotto/drawReminders";
 import { ensureResultChannel } from "@/features/mylotto/pushSubscription";
 import { useNotificationRouting } from "@/features/notifications/useNotificationRouting";
 import { upcomingDrawNo } from "@/features/generator/geniusGenerator";
@@ -105,11 +109,21 @@ export default function RootLayout() {
     // 표준 app_open에는 우리 쪽 값을 못 얹는다(표준 보고서가 정해진 파라미터만 읽는다) -
     // "다음 추첨 회차에 다시 왔는가"를 보려면 회차를 따로 심어야 한다.
     logEvent("session_draw", { draw_no: upcomingDrawNo() });
-    cleanupLegacyDrawReminders().catch((err) => reportError(err, "cleanup-legacy-reminders"));
     // 서버 결과 푸시가 뜰 채널을 미리 보장한다. 서버가 channelId를 달고 보내는데 그 채널이
     // 폰에 없으면 알림이 화면에 아예 안 뜬다(Expo Push 동작) - 앱을 지웠다 깐 폰이 그 사이
     // 발송분을 놓치는 걸 막는다. 안드로이드가 아니면 아무 일도 안 한다.
     ensureResultChannel().catch((err) => reportError(err, "result-channel"));
+  }, [initAuth]);
+
+  // 알림 예약은 폰에 저장된 설정·보관함을 다 읽은 뒤에 한다. 읽기 전에는 기본값이 보여서
+  // 꺼둔 알림을 다시 걸거나, 켜둔 알림을 "꺼져 있다"고 건너뛴다.
+  const settingsReady = useHydrated(useNotificationSettings);
+  const ticketsReady = useHydrated(useMyLottoTickets);
+  const favoritesReady = useHydrated(useFavorites);
+  const remindersReady = settingsReady && ticketsReady && favoritesReady;
+  useEffect(() => {
+    if (!remindersReady) return;
+    restoreDrawReminders().catch((err) => reportError(err, "restore-draw-reminders"));
     // 주간 추첨 알림은 반복 예약이라 한 번만 걸면 되지만, 껍데기를 갈아끼우거나 OS가
     // 예약을 날린 뒤를 대비해 켜져 있으면 다시 건다. identifier가 고정이라 안 쌓인다.
     // 켠 적 없는 사람에게는(기본 false) 아무 일도 안 한다.
@@ -121,7 +135,7 @@ export default function RootLayout() {
     // 리포트 알림은 유저가 고른 요일에 간다. 켠 적 없는 사람에게는(기본 false) 아무 일도
     // 안 하고, 보관함이 비어 있어도 예약하지 않는다.
     scheduleReportWeeklyReminder().catch((err) => reportError(err, "report-weekly-reminder"));
-  }, [initAuth]);
+  }, [remindersReady]);
 
   // 화면 전환마다 몇명이 어디를 보는지 재려고 경로가 바뀔 때마다 한 번씩 기록한다.
   const pathname = usePathname();
