@@ -16,14 +16,11 @@ jest.mock("./errorLog", () => ({ reportError: jest.fn() }));
 
 const DAY = 1000 * 60 * 60 * 24;
 const REQUESTED_KEY = "store-review:requested";
-const FIRST_LAUNCH_AT_KEY = "store-review:first-launch-at";
 
-/** 실행 3회 + 설치 10일 경과 = 다른 조건은 전부 통과한 상태로 만든다. */
+/** 실행 2회 = 다른 조건은 전부 통과한 상태로 만든다. */
 async function meetBaseConditions() {
   await recordLaunch();
   await recordLaunch();
-  await recordLaunch();
-  await AsyncStorage.setItem(FIRST_LAUNCH_AT_KEY, String(Date.now() - 10 * DAY));
 }
 
 describe("maybeRequestReview", () => {
@@ -38,16 +35,8 @@ describe("maybeRequestReview", () => {
     expect(mockRequestReview).toHaveBeenCalled();
   });
 
-  it("실행 횟수가 모자라면 묻지 않는다", async () => {
+  it("처음 켠 사람에게는 묻지 않는다", async () => {
     await recordLaunch();
-    await AsyncStorage.setItem(FIRST_LAUNCH_AT_KEY, String(Date.now() - 10 * DAY));
-    await maybeRequestReview();
-    expect(mockRequestReview).not.toHaveBeenCalled();
-  });
-
-  it("설치한 지 얼마 안 됐으면 묻지 않는다", async () => {
-    await meetBaseConditions();
-    await AsyncStorage.setItem(FIRST_LAUNCH_AT_KEY, String(Date.now() - 1 * DAY));
     await maybeRequestReview();
     expect(mockRequestReview).not.toHaveBeenCalled();
   });
