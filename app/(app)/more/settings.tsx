@@ -4,6 +4,7 @@ import {
   Text,
   Pressable,
   StyleSheet,
+  ScrollView,
   Modal,
   TextInput,
   ActivityIndicator,
@@ -14,15 +15,14 @@ import {
   Linking,
 } from "react-native";
 import { useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as WebBrowser from "expo-web-browser";
 import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useAuth } from "@/features/auth/useAuth";
 import { openUpdatePopup } from "@/features/notices/useUpdatePopup";
 import { openPlayStore } from "@/features/appUpdate/updateGate";
 import { GeofenceToggle } from "@/features/geofencing/GeofenceToggle";
-import { GEOFENCE_DEBUG_LOG_KEY } from "@/features/geofencing/geofenceTask";
 import {
   cancelAllDrawReminders,
   cancelWeeklyDrawReminder,
@@ -50,6 +50,7 @@ const SECRET_TAP_WINDOW_MS = 2000;
 export default function SettingsScreen() {
   const router = useRouter();
   const { breakpoint } = useResponsive();
+  const insets = useSafeAreaInsets();
   const user = useAuth((s) => s.user);
   const signIn = useAuth((s) => s.signIn);
   const signUp = useAuth((s) => s.signUp);
@@ -172,28 +173,12 @@ export default function SettingsScreen() {
   const [masterKey, setMasterKey] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [geofenceDebugLog, setGeofenceDebugLog] = useState<string | null>(null);
 
 
   useEffect(() => {
     return () => {
       if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
     };
-  }, []);
-
-
-  // 지오펜스 알림이 실기기에서 안 뜬다는 신고 조사용 - OS가 백그라운드 태스크를 호출했는지
-  // 여부를 화면 진입 시마다 확인한다. 원인 파악되면 이 블록은 제거할 것.
-  useEffect(() => {
-    AsyncStorage.getItem(GEOFENCE_DEBUG_LOG_KEY).then((raw) => {
-      if (!raw) return;
-      try {
-        const { message, at } = JSON.parse(raw);
-        setGeofenceDebugLog(`${at}: ${message}`);
-      } catch {
-        // 무시
-      }
-    });
   }, []);
 
 
@@ -272,7 +257,9 @@ export default function SettingsScreen() {
   const appVersion = Constants.expoConfig?.version ?? "0.0.0";
 
   return (
-    <View style={styles.container}>
+    // 항목이 늘면서 한 화면을 넘은 지 오래인데 스크롤이 없어서, 맨 아래 "별점 남기기"와 약관이
+    // 화면 밖에 있었다(2026-12-25). 항목을 더할 때 View로 되돌리지 말 것.
+    <ScrollView style={styles.container} contentContainerStyle={{ paddingTop: 8, paddingBottom: insets.bottom }}>
       {/* 알림 설정 */}
       <View style={styles.section}>
         <Text style={[styles.sectionTitle, { fontSize: getResponsiveFontSize(13, breakpoint) }]}>
@@ -292,11 +279,6 @@ export default function SettingsScreen() {
           </Pressable>
         )}
         <GeofenceToggle />
-        {geofenceDebugLog && (
-          <Text style={[styles.debugText, { fontSize: getResponsiveFontSize(10, breakpoint) }]}>
-            {geofenceDebugLog}
-          </Text>
-        )}
         {/* 보관함 번호에 딸린 알림 두 종류(추첨 시각 로컬 알림 + 추첨 후 결과 푸시)를 한
             스위치로 묶는다 - 유저 눈에는 둘 다 "내가 저장한 번호 때문에 오는 알림"이다.
             끄면 이미 예약·등록된 것까지 걷어낸다(handleToggleDrawAlerts). 다시 켜도 그
@@ -322,7 +304,7 @@ export default function SettingsScreen() {
               매주 추첨일 알림
             </Text>
             <Text style={[styles.toggleSubtitle, { fontSize: getResponsiveFontSize(12, breakpoint) }]}>
-              저장한 번호가 없어도 매주 토요일 추첨 시각에 알려드려요
+              저장한 번호가 없어도 매주 토요일 오후 5시, 판매 마감(저녁 8시) 전에 알려드려요
             </Text>
           </View>
           <Switch value={weeklyDrawReminder} onValueChange={handleToggleWeeklyDrawReminder} />
@@ -491,33 +473,33 @@ export default function SettingsScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#fff", paddingTop: 8 },
+  container: { flex: 1, backgroundColor: colors.background },
   section: { marginBottom: 24 },
   sectionTitle: {
     fontWeight: "600",
-    color: "#999",
+    color: colors.textSecondary,
     paddingHorizontal: 16,
     marginBottom: 8,
   },
   linkRow: {
     marginHorizontal: 16,
+    marginTop: 8,
     paddingVertical: 14,
     paddingHorizontal: 16,
-    backgroundColor: "#f9f9f9",
+    backgroundColor: colors.surface,
     borderRadius: 10,
   },
-  linkRowText: { fontWeight: "600", color: "#000" },
-  debugText: { color: "#bbb", marginHorizontal: 16, marginTop: 6 },
+  linkRowText: { fontSize: 14, fontWeight: "600", color: colors.textPrimary },
   toggleRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#f9f9f9",
+    backgroundColor: colors.surface,
     paddingHorizontal: 16,
     paddingVertical: 14,
     marginHorizontal: 16,
@@ -528,6 +510,7 @@ const styles = StyleSheet.create({
   permissionBanner: {
     gap: 3,
     padding: 12,
+    marginHorizontal: 16,
     marginBottom: 8,
     borderRadius: 10,
     borderWidth: 1,
@@ -541,17 +524,17 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 10,
     borderRadius: 8,
-    backgroundColor: "#f9f9f9",
+    backgroundColor: colors.surface,
     alignItems: "center",
   },
   weekdayChipOn: { backgroundColor: colors.primary },
   weekdayText: { fontSize: 13, fontWeight: "600", color: "#666" },
   weekdayTextOn: { fontSize: 13, fontWeight: "700", color: "#fff" },
   toggleTextGroup: { flex: 1, gap: 2 },
-  toggleTitle: { fontWeight: "700", color: "#000" },
-  toggleSubtitle: { color: "#666" },
+  toggleTitle: { fontWeight: "700", color: colors.textPrimary },
+  toggleSubtitle: { color: colors.textSecondary },
   footer: { alignItems: "center", paddingVertical: 32 },
-  versionText: { fontSize: 12, color: "#ccc" },
+  versionText: { fontSize: 12, color: colors.textMuted },
   modalBackdrop: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.4)" },
   modalBackdropTouchable: { ...StyleSheet.absoluteFillObject },
   modalCard: {

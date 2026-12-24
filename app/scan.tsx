@@ -14,6 +14,7 @@ import { LatestDrawBand } from "@/features/draws/components/LatestDrawBand";
 import { getDrawByNo, type DrawSummary } from "@/features/draws/api/drawHistoryApi";
 import { useDrawsByNo } from "@/features/draws/useDrawsByNo";
 import { parseLottoQr, describeQrShape, type ParsedLottoGame } from "@/features/qr/parseLottoQr";
+import { isStillInFrame, type LastScan } from "@/features/qr/repeatScan";
 import { computeWinRank, getPrizeAmount, type WinRank } from "@/features/qr/checkWinnings";
 import { useMyLottoTickets, type MyLottoTicket } from "@/features/mylotto/useMyLottoTickets";
 import { groupTicketsByDraw, withGameLabel, type TicketGroup } from "@/features/mylotto/groupTickets";
@@ -104,9 +105,9 @@ export default function ScanScreen() {
   );
 
   // 되돌릴 수 없는 파괴적 동작이라 회차별 삭제(handleDeleteVaultGroup)와 동일하게 확인
-  // 알럿을 거친다 - mylotto.tsx의 handleClearAll과 같은 스토어(clearAll)를 그대로 쓴다.
+  // 알럿을 거친다. 보관함 화면과 달리 여기는 칸이 나뉘어 있지 않아 전부 지운다.
   const handleClearAll = useCallback(() => {
-    Alert.alert("전체 삭제", "저장된 복권을 모두 삭제할까요? 되돌릴 수 없어요.", [
+    Alert.alert("전체 삭제", "산 복권과 저장만 한 번호를 모두 삭제할까요? 되돌릴 수 없어요.", [
       { text: "취소", style: "cancel" },
       { text: "전체 삭제", style: "destructive", onPress: () => clearAll() },
     ]);
@@ -131,6 +132,8 @@ export default function ScanScreen() {
 
   // 결과 처리 중(파싱→DB조회→저장)에는 카메라 이벤트를 무시해 중복 스캔/중복 저장을 막는다.
   const scanLockRef = useRef(false);
+  // 마지막으로 처리한 용지. 카메라 앞에 계속 있는 동안은 다시 처리하지 않는다.
+  const lastScanRef = useRef<LastScan | null>(null);
   const unlockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -160,11 +163,12 @@ export default function ScanScreen() {
     scheduleRescanUnlock();
   }, [scheduleRescanUnlock]);
 
+  /** 저장했으면 true, 이미 보관함에 있는 용지면 false. */
   const saveResult = useCallback(
-    (data: SaveableScan) => {
+    (data: SaveableScan): boolean => {
       logEvent("ticket_scan_success", { status: data.status, game_count: data.games.length });
       if (data.status === "ok") {
-        addTickets(
+        const added = addTickets(
           data.games.map((g) =>
             g.amountPending
               ? { drawNo: data.drawNo, numbers: g.numbers, purchaseType: g.type, qrUrl: data.qrUrl, purchased: true }
@@ -181,6 +185,7 @@ export default function ScanScreen() {
           ),
           "scan",
         );
+        if (added.length === 0) return false;
         // 금액 집계가 아직 안 끝난 게임이 있으면(1~3등 파리뮤추얼 금액 null), 다음 보관함
         // 방문 때 재검사되긴 하지만 그새 앱을 안 열 수도 있으니 결과가 확정되면 푸시로도 알려준다.
         const pendingGames = data.games.filter((g) => g.amountPending);
@@ -192,7 +197,7 @@ export default function ScanScreen() {
           );
         }
       } else {
-        addTickets(
+        const added = addTickets(
           data.games.map((g) => ({
             drawNo: data.drawNo,
             numbers: g.numbers,
@@ -202,6 +207,7 @@ export default function ScanScreen() {
           })),
           "scan",
         );
+        if (added.length === 0) return false;
         scheduleDrawReminder(data.drawNo).catch((err) => reportError(err, "mylotto-reminder"));
         registerResultPushSubscription(
           data.drawNo,
@@ -209,13 +215,18 @@ export default function ScanScreen() {
           true,
         );
       }
+      return true;
     },
     [addTickets],
   );
 
   const handleBarcodeScanned = useCallback(
     async (scan: BarcodeScanningResult) => {
-      if (scanLockRef.current) return;
+      const now = Date.now();
+      const repeated = isStillInFrame(lastScanRef.current, scan.data, now);
+      if (repeated) lastScanRef.current = { data: scan.data, lastSeenAt: now };
+      if (repeated || scanLockRef.current) return;
+      lastScanRef.current = { data: scan.data, lastSeenAt: now };
       scanLockRef.current = true;
       setSaveState("idle");
 
@@ -237,8 +248,8 @@ export default function ScanScreen() {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
           const pending: PendingScan = { status: "pending", drawNo: parsed.drawNo, games: parsed.games, qrUrl: scan.data };
           if (autoCapture) {
-            saveResult(pending);
-            showToast(`${parsed.drawNo}회 저장됨 · 추첨 전`);
+            const saved = saveResult(pending);
+            showToast(saved ? `${parsed.drawNo}회 저장됨 · 추첨 전` : `${parsed.drawNo}회 · 이미 보관함에 있는 용지예요`);
             scheduleRescanUnlock();
           } else {
             setResult(pending);
@@ -289,12 +300,12 @@ export default function ScanScreen() {
         // 아직 별점이 한 개도 없는 앱이라 낮은 별 하나가 평균을 그대로 결정한다.
         if (games.some((g) => g.rank !== null)) maybeRequestReview();
         if (autoCapture) {
-          saveResult(ok);
+          const saved = saveResult(ok);
           const bestRank = games.reduce<WinRank>((best, g) => {
             if (g.rank === null) return best;
             return best === null ? g.rank : (Math.min(best, g.rank) as WinRank);
           }, null);
-          showToast(`${draw.draw_no}회 저장됨 · ${bestRank ? RANK_LABEL[bestRank] + " 당첨!" : "낙첨"}`);
+          showToast(`${draw.draw_no}회 ${saved ? "저장됨" : "이미 저장된 용지"} · ${bestRank ? RANK_LABEL[bestRank] + " 당첨!" : "낙첨"}`);
           scheduleRescanUnlock();
         } else {
           setResult(ok);
@@ -303,6 +314,8 @@ export default function ScanScreen() {
         // QR 자체는 정상 파싱됐는데 네트워크/DB 조회가 실패한 경우다. "인식할 수 없는 QR"이라고
         // 하면 사용자가 용지를 의심하게 되므로, 원인이 다른 별도 상태로 구분해 안내한다.
         reportError(err, "qr-scan-lookup");
+        // 인터넷 문제로 못 읽은 용지는 그대로 비추고 있어도 다시 시도해야 한다.
+        lastScanRef.current = null;
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
         setResult({ status: "error" });
       }

@@ -53,6 +53,14 @@ it("광고를 못 띄우면 그냥 주되 5분은 열어주지 않는다", async
   expect(mockShow).toHaveBeenCalledTimes(2);
 });
 
+it("광고를 중간에 닫으면 주지 않고 5분도 열지 않는다", async () => {
+  await requestDraw("band", DRAW); // 공짜 소진
+  mockShow.mockResolvedValue("dismissed");
+
+  expect(await requestDraw("band", DRAW)).toBe("dismissed");
+  expect(useDrawCredits.getState().passUntil).toBe(0);
+});
+
 it("패스가 끝나면 다시 광고를 요구한다", async () => {
   await requestDraw("gauss", DRAW);
   useDrawCredits.setState({ passUntil: Date.now() - 1 });

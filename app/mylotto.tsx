@@ -95,7 +95,7 @@ const TicketRow = ({
         numbers={ticket.numbers}
         winningSet={draw ? new Set(draw.winning_numbers) : null}
         bonusNumber={draw?.bonus_number}
-        ballSize="small"
+        ballSize="compact"
         containerStyle={styles.ticketBalls}
         plainTextStyle={styles.ticketNumberPlain}
       />
@@ -104,7 +104,7 @@ const TicketRow = ({
       {!ticket.checked ? (
         <View style={styles.pendingBadge}>
           <Text style={[styles.pendingBadgeText, { fontSize: getResponsiveFontSize(11, breakpoint) }]}>
-            추첨 대기
+            {draw ? "확인 중" : "추첨 대기"}
           </Text>
         </View>
       ) : ticket.rank ? (
@@ -115,13 +115,17 @@ const TicketRow = ({
             </Text>
           </View>
           <Text style={[styles.winAmount, { fontSize: getResponsiveFontSize(12, breakpoint) }]}>
+            {isPurchased(ticket) ? "" : "샀다면\n"}
             {formatWon(ticket.prizeAmount)}
           </Text>
-          <Pressable style={styles.shareButton} onPress={() => onShare(ticket)}>
-            <Text style={[styles.shareButtonText, { fontSize: getResponsiveFontSize(11, breakpoint) }]}>
-              공유
-            </Text>
-          </Pressable>
+          {/* 공유 카드에는 "5등 당첨 5,000원"이라고 적힌다. 안 산 번호로는 만들지 않는다. */}
+          {isPurchased(ticket) && (
+            <Pressable style={styles.shareButton} onPress={() => onShare(ticket)}>
+              <Text style={[styles.shareButtonText, { fontSize: getResponsiveFontSize(11, breakpoint) }]}>
+                공유
+              </Text>
+            </Pressable>
+          )}
         </>
       ) : (
         <View style={styles.loseBadge}>
@@ -191,8 +195,7 @@ export default function MyLottoScreen() {
   const router = useRouter();
   const { breakpoint } = useResponsive();
   const ticketsMap = useMyLottoTickets((s) => s.tickets);
-  const removeTicket = useMyLottoTickets((s) => s.removeTicket);
-  const clearAll = useMyLottoTickets((s) => s.clearAll);
+  const removeTickets = useMyLottoTickets((s) => s.removeTickets);
   const tickets = useMemo(() => Object.values(ticketsMap).sort((a, b) => b.savedAt.localeCompare(a.savedAt)), [ticketsMap]);
   // 실제로 산 것과 번호만 저장해둔 것을 섞지 않는다. 섞으면 안 산 번호가 구매액에 들어가고
   // 목록에서도 어느 게 산 건지 구분이 안 된다.
@@ -216,20 +219,25 @@ export default function MyLottoScreen() {
         {
           text: "삭제",
           style: "destructive",
-          onPress: () => group.tickets.forEach((t) => removeTicket(t.id)),
+          onPress: () => removeTickets(group.tickets.map((t) => t.id)),
         },
       ]);
     },
-    [removeTicket],
+    [removeTickets],
   );
 
-  // 되돌릴 수 없는 파괴적 동작이라 개별삭제(handleDeleteGroup)와 동일하게 확인 알럿을 거친다.
-  const handleClearAll = useCallback(() => {
-    Alert.alert("전체 삭제", "저장된 복권을 모두 삭제할까요? 되돌릴 수 없어요.", [
-      { text: "취소", style: "cancel" },
-      { text: "전체 삭제", style: "destructive", onPress: () => clearAll() },
-    ]);
-  }, [clearAll]);
+  // "전체삭제"는 그 버튼이 붙은 칸만 지운다. 전에는 "내가 산 복권" 옆 버튼이 저장만 한 번호까지
+  // 전부 지웠다. 되돌릴 수 없으니 몇 게임이 지워지는지 적고 한 번 더 묻는다.
+  const handleClearSection = useCallback(
+    (label: string, groups: TicketGroup[]) => {
+      const ids = groups.flatMap((g) => g.tickets.map((t) => t.id));
+      Alert.alert(`${label} 전체삭제`, `${label} ${ids.length}게임을 모두 삭제할까요? 되돌릴 수 없어요.`, [
+        { text: "취소", style: "cancel" },
+        { text: "전체 삭제", style: "destructive", onPress: () => removeTickets(ids) },
+      ]);
+    },
+    [removeTickets],
+  );
 
   const summary = useMemo(() => computeVaultSummary(tickets), [tickets]);
   const frequentNumbers = useMemo(() => computeFrequentNumbers(tickets), [tickets]);
@@ -340,7 +348,7 @@ export default function MyLottoScreen() {
               <Text style={[styles.sectionTitle, { fontSize: getResponsiveFontSize(15, breakpoint) }]}>
                 내가 산 복권
               </Text>
-              <Pressable hitSlop={8} onPress={handleClearAll}>
+              <Pressable hitSlop={8} onPress={() => handleClearSection("내가 산 복권", boughtGroups)}>
                 <Text style={[styles.clearAllText, { fontSize: getResponsiveFontSize(12, breakpoint) }]}>
                   전체삭제
                 </Text>
@@ -365,13 +373,11 @@ export default function MyLottoScreen() {
               <Text style={[styles.sectionTitle, { fontSize: getResponsiveFontSize(15, breakpoint) }]}>
                 저장만 한 번호
               </Text>
-              {boughtGroups.length === 0 && (
-                <Pressable hitSlop={8} onPress={handleClearAll}>
-                  <Text style={[styles.clearAllText, { fontSize: getResponsiveFontSize(12, breakpoint) }]}>
-                    전체삭제
-                  </Text>
-                </Pressable>
-              )}
+              <Pressable hitSlop={8} onPress={() => handleClearSection("저장만 한 번호", savedGroups)}>
+                <Text style={[styles.clearAllText, { fontSize: getResponsiveFontSize(12, breakpoint) }]}>
+                  전체삭제
+                </Text>
+              </Pressable>
             </View>
             <Text style={[styles.summaryFootnote, { fontSize: getResponsiveFontSize(12, breakpoint) }]}>
               아직 사지 않은 번호예요. 수익률에는 안 들어가요. 이 번호로 실제로 사서 QR을 찍으면
@@ -464,9 +470,11 @@ const styles = StyleSheet.create({
     fontFamily: numericFont.medium,
   },
 
-  numberRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  numberRow: { flexDirection: "row", gap: spacing.sm },
+  // 폭을 고정하면 폭 360짜리 폰에서 다섯 번째가 다음 줄로 떨어진다. 다섯 칸이 나눠 갖는다.
   numberBubble: {
-    width: 56,
+    flex: 1,
+    maxWidth: 72,
     alignItems: "center",
     backgroundColor: colors.background,
     borderRadius: radius.md,
@@ -522,7 +530,7 @@ const styles = StyleSheet.create({
   pendingBadgeText: { color: colors.textMuted, fontWeight: "600" },
   winBadge: { backgroundColor: colors.gold, paddingHorizontal: spacing.sm, paddingVertical: 3, borderRadius: radius.pill },
   winBadgeText: { color: "#fff", fontWeight: "700" },
-  winAmount: { fontWeight: "700", color: colors.primary, fontFamily: numericFont.medium },
+  winAmount: { textAlign: "right", fontWeight: "700", color: colors.primary, fontFamily: numericFont.medium },
   loseBadge: { backgroundColor: colors.rankNeutral, paddingHorizontal: spacing.sm, paddingVertical: 3, borderRadius: radius.pill },
   loseBadgeText: { color: "#fff", fontWeight: "600" },
   shareButton: { marginTop: 2, paddingHorizontal: spacing.sm, paddingVertical: 2 },

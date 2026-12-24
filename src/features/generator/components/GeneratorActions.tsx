@@ -20,6 +20,7 @@ export function GeneratorActions({
   onDraw,
   onSave,
   onShare,
+  pickedCount,
   promoteAfter = GAMES_PER_SET,
 }: {
   /** 지금까지 뽑은 게임 수. 기본 한 벌보다 많으면 한 번 이상 더 뽑았다는 뜻이다. */
@@ -29,6 +30,8 @@ export function GeneratorActions({
   onDraw: () => void;
   onSave: () => void;
   onShare: () => void;
+  /** 유저가 눌러서 고른 게임 수. 0이면 전부 저장한다. */
+  pickedCount: number;
   /**
    * 몇 게임을 넘으면 저장을 주 버튼으로 올릴지. 기본은 한 벌(5게임)이다.
    * 사주 화면은 하루 한 게임씩 쌓이므로 1을 넘긴다 - 5로 두면 닷새를 기다려야 저장이
@@ -36,7 +39,11 @@ export function GeneratorActions({
    */
   promoteAfter?: number;
 }) {
-  const savePromoted = drawn > promoteAfter;
+  // 게임을 고르기 시작한 사람은 저장하려는 사람이다.
+  const savePromoted = drawn > promoteAfter || pickedCount > 0;
+  // 몇 게임이 들어가는지 버튼에 적는다. 전에는 "보관함에 저장"만 보고 눌렀다가 수십 게임이
+  // 한꺼번에 들어갔다.
+  const saveLabel = pickedCount > 0 ? `고른 ${pickedCount}게임 저장` : drawn > 1 ? `${drawn}게임 모두 저장` : "보관함에 저장";
 
   const drawButton = (
     <Pressable
@@ -59,7 +66,7 @@ export function GeneratorActions({
       {savePromoted ? (
         <>
           <Pressable style={styles.primaryButton} onPress={onSave} accessibilityRole="button">
-            <Text style={styles.primaryButtonText}>보관함에 저장</Text>
+            <Text style={styles.primaryButtonText}>{saveLabel}</Text>
           </Pressable>
           <View style={styles.buttonRow}>
             {drawButton}
@@ -71,14 +78,17 @@ export function GeneratorActions({
           {drawButton}
           <View style={styles.buttonRow}>
             <Pressable style={styles.secondaryButton} onPress={onSave} accessibilityRole="button">
-              <Text style={styles.secondaryButtonText}>보관함에 저장</Text>
+              <Text style={styles.secondaryButtonText}>{saveLabel}</Text>
             </Pressable>
             {shareButton}
           </View>
         </>
       )}
       {/* 누를 이유를 누르기 전에 보여준다. 전에는 저장을 누른 뒤에야 알럿으로 알려줬다. */}
-      <Text style={styles.saveHint}>저장하면 토요일 추첨 뒤에 결과를 알림으로 알려드려요.</Text>
+      <Text style={styles.saveHint}>
+        {drawn > 1 && pickedCount === 0 ? "마음에 드는 게임을 누르면 그것만 저장해요.\n" : ""}
+        저장하면 토요일 추첨 뒤에 결과를 맞춰봐 드려요.
+      </Text>
     </>
   );
 }
@@ -103,5 +113,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   secondaryButtonText: { fontSize: 14, fontWeight: "700", color: colors.primary },
-  saveHint: { fontSize: 12, color: colors.textSecondary, textAlign: "center" },
+  saveHint: { fontSize: 12, lineHeight: 18, color: colors.textSecondary, textAlign: "center" },
 });

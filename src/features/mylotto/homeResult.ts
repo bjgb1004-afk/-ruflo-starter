@@ -1,4 +1,4 @@
-import type { MyLottoTicket } from "./useMyLottoTickets";
+import { isPurchased, type MyLottoTicket } from "./useMyLottoTickets";
 
 /**
  * 첫 화면 맨 위에 적는 "내가 됐나?"의 답. 앱을 켜는 이유 1번이라 화면에서 제일 큰 글씨가
@@ -6,20 +6,26 @@ import type { MyLottoTicket } from "./useMyLottoTickets";
  * 판단은 여기 한 곳에서만 한다.
  */
 export type HomeResult =
-  | { kind: "won"; rank: 1 | 2 | 3 | 4 | 5; count: number; totalPrize: number }
+  /** purchased가 false면 저장만 해둔 번호가 맞은 것이다 - 받을 돈이 아니므로 "당첨"이라 하지 않는다. */
+  | { kind: "won"; rank: 1 | 2 | 3 | 4 | 5; count: number; totalPrize: number; purchased: boolean }
   | { kind: "lost"; count: number }
   | { kind: "checking"; count: number }
   | { kind: "waiting"; drawNo: number; count: number }
-  | { kind: "none" };
+  /** hasOlder: 이번 회차 번호만 없고 지난 회차 번호는 보관함에 있다. */
+  | { kind: "none"; hasOlder: boolean };
 
 export function computeHomeResult(tickets: MyLottoTicket[], latestDrawNo: number): HomeResult {
-  const mine = tickets.filter((t) => t.drawNo === latestDrawNo);
+  const all = tickets.filter((t) => t.drawNo === latestDrawNo);
+  // 산 것이 하나라도 있으면 그것만으로 말한다. 저장만 한 번호를 섞으면 받을 수 없는 돈이
+  // 당첨금에 더해진다(알림 문구 winNotificationText.ts와 같은 규칙).
+  const bought = all.filter(isPurchased);
+  const mine = bought.length > 0 ? bought : all;
 
   if (mine.length === 0) {
     // 최신 회차 번호가 없어도, 다음 회차 용지를 사서 미리 찍어둔 사람이 있다. 그 사람에게
     // "번호 없음"이라고 하면 방금 저장한 게 사라진 것처럼 보인다.
     const ahead = tickets.filter((t) => t.drawNo > latestDrawNo);
-    if (ahead.length === 0) return { kind: "none" };
+    if (ahead.length === 0) return { kind: "none", hasOlder: tickets.length > 0 };
     const drawNo = Math.min(...ahead.map((t) => t.drawNo));
     return { kind: "waiting", drawNo, count: ahead.filter((t) => t.drawNo === drawNo).length };
   }
@@ -37,6 +43,7 @@ export function computeHomeResult(tickets: MyLottoTicket[], latestDrawNo: number
     rank,
     count: won.filter((t) => t.rank === rank).length,
     totalPrize: won.reduce((sum, t) => sum + t.prizeAmount, 0),
+    purchased: bought.length > 0,
   };
 }
 

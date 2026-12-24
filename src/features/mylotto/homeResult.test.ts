@@ -31,7 +31,7 @@ describe("computeHomeResult", () => {
       ],
       1251,
     );
-    expect(r).toEqual({ kind: "won", rank: 4, count: 2, totalPrize: 105000 });
+    expect(r).toEqual({ kind: "won", rank: 4, count: 2, totalPrize: 105000, purchased: true });
   });
 
   it("최신 회차 번호가 없고 다음 회차를 미리 찍어뒀으면 그 회차를 대기로 보여준다", () => {
@@ -40,7 +40,24 @@ describe("computeHomeResult", () => {
   });
 
   it("아무 번호도 없으면 none", () => {
-    expect(computeHomeResult([], 1251)).toEqual({ kind: "none" });
+    expect(computeHomeResult([], 1251)).toEqual({ kind: "none", hasOlder: false });
+  });
+
+  it("지난 회차 번호만 있으면 보관함이 빈 것과 구별한다", () => {
+    expect(computeHomeResult([ticket({ drawNo: 1250 })], 1251)).toEqual({ kind: "none", hasOlder: true });
+  });
+
+  it("저장만 한 번호가 맞은 것은 산 복권 당첨과 구별한다", () => {
+    const r = computeHomeResult([ticket({ rank: 5, prizeAmount: 5000, purchased: false })], 1251);
+    expect(r).toEqual({ kind: "won", rank: 5, count: 1, totalPrize: 5000, purchased: false });
+  });
+
+  it("산 복권이 있으면 저장만 한 번호의 당첨금을 더하지 않는다", () => {
+    const r = computeHomeResult(
+      [ticket({ rank: null }), ticket({ rank: 4, prizeAmount: 50000, purchased: false })],
+      1251,
+    );
+    expect(r).toEqual({ kind: "lost", count: 1 });
   });
 
   it("모두 대조됐고 당첨이 없으면 낙첨", () => {

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { AppState, View } from "react-native";
 import { Stack, usePathname } from "expo-router";
 import { SystemBars } from "react-native-edge-to-edge";
@@ -19,6 +19,7 @@ import { logAppOpen, logEvent, logScreenView } from "@/lib/analytics";
 import { checkForNativeUpdate } from "@/lib/inAppUpdate";
 import { recordLaunch } from "@/lib/storeReview";
 import { reportError } from "@/lib/errorLog";
+import { canReloadAfterDownload, canReloadOnReturn } from "@/lib/otaReload";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/features/auth/useAuth";
 import { useFavoritesCloudSync } from "@/features/favorites/useFavoritesCloudSync";
@@ -71,23 +72,13 @@ const asyncStoragePersister = createAsyncStoragePersister({
   key: "lotto-query-cache",
 });
 
-// 모든 화면 바닥에 배너를 한 줄 깐다. 화면 파일마다 붙이면 return 분기가 여럿이라 반드시
-// 빠뜨린다. 탭바를 없앤 뒤(2026-11-28)로는 배너를 놓는 곳이 여기 하나뿐이다 - 전에는
-// 탭바 위에도 한 줄 있어서 "어느 화면이 어느 배너를 쓰는지"를 늘 따져야 했다.
+// 배너는 화면 묶음(Stack) **바깥**에 딱 하나 둔다. 화면마다 하나씩 붙어 있을 때는 홈 → 스캔 →
+// 보관함으로 들어가면 뒤에 가려진 화면의 배너까지 세 개가 같이 돌았다(2026-12-25) - 아무도 못
+// 보는 노출이라 단가만 깎는다. 화면을 옮길 때마다 광고를 새로 받지도 않는다.
 //
 // 관리자 화면만 뺀다(내부용이라 광고를 띄울 자리가 아니고, 내가 직접 누르는 화면이라
 // 자기 광고 클릭으로 잡힌다).
-const AD_FREE_ROUTES = new Set(["admin"]);
-
-const ScreenWithAd = ({ route, children }: { route: { name: string }; children: React.ReactElement }) =>
-  AD_FREE_ROUTES.has(route.name) ? (
-    children
-  ) : (
-    <View style={{ flex: 1 }}>
-      {children}
-      <AdBanner safeBottom />
-    </View>
-  );
+const AD_FREE_PATHS = new Set(["/admin"]);
 
 export default function RootLayout() {
   const initAuth = useAuth((s) => s.init);
@@ -138,22 +129,41 @@ export default function RootLayout() {
     logScreenView(pathname);
   }, [pathname]);
 
-  // 기본 동작(체크 후 백그라운드 다운로드만 해두고 "다음번" 재실행에서야 적용)은 사용자가
-  // 두 번 완전 재시작해야 최신 코드를 보는 상황을 만든다 - 받자마자 그 자리에서 한 번 더
-  // 리로드해 앱을 한 번만 열어도 최신 버전이 뜨게 한다. Updates.isEnabled는 개발 빌드/Expo
-  // Go에서 false라 프로덕션 빌드에서만 동작한다.
+  // 켤 때 새 업데이트를 받아둔다. 막 켠 홈 화면이면 바로 적용하고, 유저가 이미 뭔가 하고 있으면
+  // 건드리지 않는다 - 오래 자리를 비웠다 돌아올 때나 다음에 새로 켤 때 적용된다(otaReload.ts).
+  // Updates.isEnabled는 개발 빌드/Expo Go에서 false라 프로덕션 빌드에서만 동작한다.
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
   useEffect(() => {
     if (!Updates.isEnabled) return;
+    const launchedAt = Date.now();
+    let downloaded = false;
+    let leftAt: number | null = null;
+
     (async () => {
       try {
         const { isAvailable } = await Updates.checkForUpdateAsync();
         if (!isAvailable) return;
         await Updates.fetchUpdateAsync();
-        await Updates.reloadAsync();
+        downloaded = true;
+        if (canReloadAfterDownload(Date.now() - launchedAt, pathnameRef.current)) await Updates.reloadAsync();
       } catch (err) {
         reportError(err, "ota-update-check");
       }
     })();
+
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "background") {
+        leftAt = Date.now();
+      } else if (state === "active" && leftAt !== null) {
+        const awayMs = Date.now() - leftAt;
+        leftAt = null;
+        if (downloaded && canReloadOnReturn(awayMs)) {
+          Updates.reloadAsync().catch((err) => reportError(err, "ota-update-reload"));
+        }
+      }
+    });
+    return () => subscription.remove();
   }, []);
 
   // JS만 바꾸는 OTA와 달리, 네이티브 부품(FCM, 광고 SDK 등)이 들어간 변경은 이 체크로
@@ -162,7 +172,7 @@ export default function RootLayout() {
     checkForNativeUpdate();
   }, []);
 
-  // 인앱 리뷰 팝업 조건(누적 실행 횟수·설치 후 경과일) 판단용 실행 기록. 리뷰 요청 자체는
+  // 인앱 리뷰 팝업 조건(누적 실행 횟수) 판단용 실행 기록. 리뷰 요청 자체는
   // 당첨 확인 성공 지점(scan.tsx)에서 뜬다 - 여긴 "몇 번째 실행인지"만 센다.
   useEffect(() => {
     recordLaunch();
@@ -226,30 +236,33 @@ export default function RootLayout() {
             제대로 지원하는 react-native-edge-to-edge의 SystemBars로 교체. 배경이 대체로
             밝은 종이색이라 dark(짙은 아이콘)로 고정한다. */}
         <SystemBars style="dark" />
-        <Stack screenLayout={ScreenWithAd}>
-          <Stack.Screen name="(app)" options={{ headerShown: false }} />
-          {/* 홈 버튼으로 들어오는 화면이라 헤더(=뒤로가기 화살표)를 띄운다. 탭이었을 때는
-              첫 화면이라 돌아갈 곳이 없어 헤더를 숨겼는데, 지금 숨기면 눈에 보이는
-              나가는 길이 안드로이드 하드웨어 버튼뿐이다. 색은 다른 화면 헤더와 같은
-              종이색이다 - 바로 아래 당첨번호 띠가 먹색이라 거기에 맞추고 싶어지지만,
-              그러면 이 화면만 검은 헤더가 되고 짙은 상태표시줄 아이콘이 안 보인다. */}
-          <Stack.Screen
-            name="scan"
-            options={{
-              title: "QR 당첨확인",
-              headerStyle: { backgroundColor: colors.background },
-              headerTintColor: colors.textPrimary,
-              headerTitleStyle: { fontWeight: "800" },
-              headerShadowVisible: false,
-            }}
-          />
-          <Stack.Screen name="store/[id]" options={{ title: "판매점 상세" }} />
-          <Stack.Screen name="draw/[drawNo]" options={{ title: "회차 배출업소" }} />
-          <Stack.Screen name="mylotto" options={{ title: "내 복권 보관함" }} />
-          <Stack.Screen name="ticket-entry" options={{ title: "번호 직접 입력" }} />
-          <Stack.Screen name="replay" options={{ title: "놓친 당첨금" }} />
-          <Stack.Screen name="admin" options={{ title: "관리자" }} />
-        </Stack>
+        <View style={{ flex: 1 }}>
+          <Stack>
+            <Stack.Screen name="(app)" options={{ headerShown: false }} />
+            {/* 홈 버튼으로 들어오는 화면이라 헤더(=뒤로가기 화살표)를 띄운다. 탭이었을 때는
+                첫 화면이라 돌아갈 곳이 없어 헤더를 숨겼는데, 지금 숨기면 눈에 보이는
+                나가는 길이 안드로이드 하드웨어 버튼뿐이다. 색은 다른 화면 헤더와 같은
+                종이색이다 - 바로 아래 당첨번호 띠가 먹색이라 거기에 맞추고 싶어지지만,
+                그러면 이 화면만 검은 헤더가 되고 짙은 상태표시줄 아이콘이 안 보인다. */}
+            <Stack.Screen
+              name="scan"
+              options={{
+                title: "QR 당첨확인",
+                headerStyle: { backgroundColor: colors.background },
+                headerTintColor: colors.textPrimary,
+                headerTitleStyle: { fontWeight: "800" },
+                headerShadowVisible: false,
+              }}
+            />
+            <Stack.Screen name="store/[id]" options={{ title: "판매점 상세" }} />
+            <Stack.Screen name="draw/[drawNo]" options={{ title: "회차 배출업소" }} />
+            <Stack.Screen name="mylotto" options={{ title: "내 복권 보관함" }} />
+            <Stack.Screen name="ticket-entry" options={{ title: "번호 직접 입력" }} />
+            <Stack.Screen name="replay" options={{ title: "놓친 당첨금" }} />
+            <Stack.Screen name="admin" options={{ title: "관리자" }} />
+          </Stack>
+        </View>
+        {!AD_FREE_PATHS.has(pathname) && <AdBanner safeBottom />}
         {/* 구버전 껍데기에 갇힌 앱에만 뜨는 "스토어에서 업데이트" 전체화면. 서버에
             해당 런타임 표식이 등록돼 있을 때만 그려지고, 평소엔 null이다. Stack
             뒤에 둬서 탭바·헤더까지 덮는다 - 뒤 화면을 만질 수 있으면 안내가 아니다. */}

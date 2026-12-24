@@ -45,15 +45,20 @@ export function useGeofencing() {
   const [status, setStatus] = useState<GeofencingStatus>("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    (async () => {
-      const [wasEnabled, isRunning] = await Promise.all([
-        AsyncStorage.getItem(GEOFENCE_ENABLED_STORAGE_KEY),
-        Location.hasStartedGeofencingAsync(GEOFENCE_TASK_NAME),
-      ]);
-      if (wasEnabled === "true" && isRunning) setStatus("enabled");
-    })();
+  // 이 훅을 쓰는 화면(랭킹·판매점 상세·설정)이 저마다 상태를 들고 있어서, 다른 화면에서 켜고
+  // 돌아오면 여기는 아직 꺼진 줄 안다. 뒤에 남아 있는 화면은 다시 보일 때 refresh를 부른다.
+  const refresh = useCallback(async () => {
+    const [wasEnabled, isRunning] = await Promise.all([
+      AsyncStorage.getItem(GEOFENCE_ENABLED_STORAGE_KEY),
+      Location.hasStartedGeofencingAsync(GEOFENCE_TASK_NAME),
+    ]);
+    const on = wasEnabled === "true" && isRunning;
+    setStatus((current) => (on ? "enabled" : current === "enabled" ? "idle" : current));
   }, []);
+
+  useEffect(() => {
+    refresh().catch((err) => reportError(err, "geofencing-refresh"));
+  }, [refresh]);
 
   const disable = useCallback(async () => {
     const isRunning = await Location.hasStartedGeofencingAsync(GEOFENCE_TASK_NAME);
@@ -175,5 +180,6 @@ export function useGeofencing() {
     selectedCount: Object.keys(selectedStores).length,
     enable,
     disable,
+    refresh,
   };
 }

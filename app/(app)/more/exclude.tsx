@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { LottoBall } from "@/components/LottoBall";
@@ -11,9 +11,10 @@ import { KOREA_LOTTO_6_45 } from "@/features/backtest/types";
 import { upcomingDrawNo } from "@/features/generator/geniusGenerator";
 import { GeneratorActions } from "@/features/generator/components/GeneratorActions";
 import { recordGeneratedTickets } from "@/features/generator/recordGeneratedTickets";
-import { useMyLottoTickets } from "@/features/mylotto/useMyLottoTickets";
-import { scheduleDrawReminder } from "@/features/mylotto/drawReminders";
-import { registerResultPushSubscription } from "@/features/mylotto/pushSubscription";
+import { PickableGame } from "@/features/generator/components/PickableGame";
+import { useDrawGate } from "@/features/generator/useDrawGate";
+import { useGamePicks } from "@/features/generator/useGamePicks";
+import { saveGamesToVault } from "@/features/mylotto/saveGames";
 import {
   SECTORS,
   buildPool,
@@ -21,7 +22,6 @@ import {
   pickGames,
   type ExcludeConditions,
 } from "@/features/exclude/excludePicker";
-import { reportError } from "@/lib/errorLog";
 import { logEvent } from "@/lib/analytics";
 import { INSTALL_LINK_LINE } from "@/lib/appStoreLink";
 
@@ -78,7 +78,6 @@ export default function ExcludeScreen() {
   const { breakpoint } = useResponsive();
   const insets = useSafeAreaInsets();
   const drawNo = useMemo(() => upcomingDrawNo(), []);
-  const addTickets = useMyLottoTickets((s) => s.addTickets);
 
   const {
     data: draws,
@@ -97,6 +96,12 @@ export default function ExcludeScreen() {
     sumRange: null,
   });
   const [games, setGames] = useState<number[][]>([]);
+  // 조건이 아주 좁아 마지막 뽑기에서 5게임을 못 채웠다. 더 눌러도 나올 게 없다.
+  const [ranDry, setRanDry] = useState(false);
+  const picks = useGamePicks(games);
+  // 첫 5게임은 늘 공짜다(다른 코너가 열자마자 5게임을 보여주는 것과 같다). 광고 규칙은
+  // 그 다음 "더 뽑기"부터 다른 코너와 똑같이 걸린다.
+  const gate = useDrawGate(EXCLUDE_SOURCE, drawNo, `${GAMES_PER_PICK}게임`);
 
   const pool = useMemo(() => (draws ? buildPool(draws, conditions) : []), [draws, conditions]);
   const filters = useMemo(() => conditionFilters(conditions), [conditions]);
@@ -109,11 +114,13 @@ export default function ExcludeScreen() {
   // 조건이 바뀌면 이미 뽑아둔 번호는 그 조건으로 뽑은 게 아니다 - 지워서 섞이지 않게 한다.
   const update = useCallback((patch: Partial<ExcludeConditions>) => {
     setGames([]);
+    setRanDry(false);
     setConditions((c) => ({ ...c, ...patch }));
   }, []);
 
   const toggleSector = useCallback((label: string) => {
     setGames([]);
+    setRanDry(false);
     setConditions((c) => ({
       ...c,
       excludedSectors: c.excludedSectors.includes(label)
@@ -122,43 +129,34 @@ export default function ExcludeScreen() {
     }));
   }, []);
 
+  // 앞서 뽑은 것 아래에 붙인다. 전에는 "다시 뽑기"가 앞 번호를 지워서, 마음에 들던 번호가
+  // 한 번 누른 것으로 사라졌다. 겹친 게 나올 수 있어 넉넉히 뽑아 거른다.
   const pick = useCallback(() => {
-    const picked = pickGames(pool, filters, GAMES_PER_PICK, Math.random);
-    setGames(picked);
-    if (picked.length > 0) {
-      recordGeneratedTickets(EXCLUDE_SOURCE, drawNo, picked);
-      logEvent("number_generate", { source: EXCLUDE_SOURCE, game_count: picked.length });
-    }
-  }, [pool, filters, drawNo]);
+    const seen = new Set(games.map((g) => g.join(",")));
+    const fresh = pickGames(pool, filters, games.length + GAMES_PER_PICK, Math.random)
+      .filter((g) => !seen.has(g.join(",")))
+      .slice(0, GAMES_PER_PICK);
+    setRanDry(fresh.length < GAMES_PER_PICK);
+    if (fresh.length === 0) return;
+    setGames([...games, ...fresh]);
+    recordGeneratedTickets(EXCLUDE_SOURCE, drawNo, fresh);
+    logEvent("number_generate", { source: EXCLUDE_SOURCE, game_count: fresh.length });
+  }, [games, pool, filters, drawNo]);
+
+  // 뽑을 수 있는 조합을 이미 다 보여줬으면 광고를 보여주고 빈손으로 끝내면 안 된다.
+  const exhausted = games.length > 0 && (ranDry || games.length >= remaining);
 
   const save = useCallback(() => {
-    const added = addTickets(
-      games.map((numbers) => ({ drawNo, numbers, purchaseType: null, purchased: false })),
-      "generator-exclude",
-    );
-    if (added.length > 0) {
-      scheduleDrawReminder(drawNo).catch((err) => reportError(err, "exclude-reminder"));
-      registerResultPushSubscription(
-        drawNo,
-        added.map((numbers) => ({ numbers, type: null })),
-        false,
-      );
-    }
-    Alert.alert(
-      added.length > 0 ? "보관함에 저장했어요" : "이미 보관함에 있어요",
-      added.length > 0
-        ? `${drawNo}회 ${added.length}게임을 보관함에 넣었어요. 추첨 후 결과를 알림으로 알려드려요.`
-        : `${drawNo}회에 같은 번호가 이미 저장돼 있어요.`,
-    );
-  }, [addTickets, games, drawNo]);
+    saveGamesToVault({ drawNo, games: picks.chosen, source: "generator-exclude", purchased: false });
+  }, [picks.chosen, drawNo]);
 
   const share = useCallback(async () => {
     logEvent("generator_share", { source: EXCLUDE_SOURCE });
-    const lines = games.map((g, i) => `${i + 1}. ${g.join(", ")}`).join("\n");
+    const lines = picks.chosen.map((g, i) => `${i + 1}. ${g.join(", ")}`).join("\n");
     await Share.share({
       message: `${drawNo}회 내 조건으로 뽑은 번호\n${lines}\n\n${INSTALL_LINK_LINE}`,
     });
-  }, [games, drawNo]);
+  }, [picks.chosen, drawNo]);
 
   return (
     <ScrollView
@@ -246,26 +244,29 @@ export default function ExcludeScreen() {
             <>
               <View style={styles.card}>
                 {games.map((g, i) => (
-                  <View key={g.join(",")} style={styles.game}>
-                    <Text style={styles.letter}>{i + 1}</Text>
-                    <View style={styles.balls}>
-                      {g.map((n) => (
-                        <LottoBall key={n} number={n} size="small" />
-                      ))}
+                  <PickableGame key={g.join(",")} picked={picks.isPicked(g)} onToggle={() => picks.toggle(g)}>
+                    <View style={styles.game}>
+                      <Text style={styles.letter}>{i + 1}</Text>
+                      <View style={styles.balls}>
+                        {g.map((n) => (
+                          <LottoBall key={n} number={n} size="small" />
+                        ))}
+                      </View>
                     </View>
-                  </View>
+                  </PickableGame>
                 ))}
-                {games.length < GAMES_PER_PICK && (
-                  <Text style={styles.note}>조건이 좁아 {games.length}게임만 찾았어요.</Text>
+                {exhausted && (
+                  <Text style={styles.note}>이 조건으로 찾을 수 있는 {games.length}게임을 전부 보여드렸어요.</Text>
                 )}
               </View>
               <GeneratorActions
                 drawn={games.length}
-                drawing={false}
-                drawLabel="다시 뽑기"
-                onDraw={pick}
+                drawing={gate.drawing || exhausted}
+                drawLabel={exhausted ? "더 뽑을 조합이 없어요" : gate.label}
+                onDraw={() => gate.draw(pick)}
                 onSave={save}
                 onShare={share}
+                pickedCount={picks.pickedCount}
                 promoteAfter={0}
               />
             </>
@@ -362,7 +363,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
   },
   game: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingVertical: 2 },
-  letter: { width: 16, fontSize: 15, fontWeight: "700", color: colors.textSecondary },
+  letter: { width: 22, fontSize: 15, fontWeight: "700", color: colors.textSecondary },
   balls: { flexDirection: "row", flexWrap: "wrap", gap: 6, flex: 1 },
   cta: {
     paddingVertical: spacing.md,

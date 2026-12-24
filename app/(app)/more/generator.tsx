@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, ScrollView, View, Text, Pressable, StyleSheet, Share, Alert } from "react-native";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, ScrollView, View, Text, Pressable, StyleSheet, Share } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { LottoBall } from "@/components/LottoBall";
@@ -15,13 +15,12 @@ import {
   kstDateKey,
   type BandGame,
 } from "@/features/generator/bandGenerator";
-import { useMyLottoTickets } from "@/features/mylotto/useMyLottoTickets";
-import { needsAdForDraw, requestDraw, type DrawPermission } from "@/features/generator/requestDraw";
-import { useDrawCredits } from "@/features/generator/useDrawCredits";
+import { saveGamesToVault } from "@/features/mylotto/saveGames";
+import { useDrawGate } from "@/features/generator/useDrawGate";
+import { useGamePicks } from "@/features/generator/useGamePicks";
+import { useGeneratorSession } from "@/features/generator/useGeneratorSession";
+import { useHydrated } from "@/lib/useHydrated";
 import { BAND_SOURCE, mathSource, recordGeneratedTickets } from "@/features/generator/recordGeneratedTickets";
-import { registerResultPushSubscription } from "@/features/mylotto/pushSubscription";
-import { scheduleDrawReminder } from "@/features/mylotto/drawReminders";
-import { reportError } from "@/lib/errorLog";
 import { logEvent } from "@/lib/analytics";
 import { INSTALL_LINK_LINE } from "@/lib/appStoreLink";
 import { getLiveGeneratedStats } from "@/features/generator/api/liveGeneratedApi";
@@ -52,19 +51,12 @@ import {
 import { seededRng } from "@/features/backtest/engine";
 import { KOREA_LOTTO_6_45 } from "@/features/backtest/types";
 import { GeneratorActions } from "@/features/generator/components/GeneratorActions";
+import { PickableGame } from "@/features/generator/components/PickableGame";
 
-// 광고를 봐야 하는 버튼인지에 따라 문구가 달라진다. 유저가 누르기 전에 알아야 한다 -
-// 누르고 나서 광고가 뜨면 속은 기분이 든다(AdMob 정책도 유저가 고르게 하라고 요구한다).
-function drawButtonLabel(base: string, needsAd: boolean): string {
-  return needsAd ? `광고 보고 ${base}` : base;
-}
-
-// 뽑은 뒤에 한 번만 알려줄 말. 공짜로 뽑은 경우엔 아무 말도 안 한다.
-function drawNotice(permission: DrawPermission): string | null {
-  if (permission === "rewarded") return "고마워요! 앞으로 5분은 광고 없이 마음껏 뽑을 수 있어요.";
-  if (permission === "ad-unavailable") return "지금은 보여드릴 광고가 없어서 한 번 그냥 드려요.";
-  return null;
-}
+/** 한 번 더 뽑을 때 늘어나는 양. 버튼과 안내 문구가 같이 쓴다. */
+const DRAW_UNIT = `${GAMES_PER_SET}게임`;
+/** 더 뽑은 게 없을 때 쓰는 고정 값. 매번 새 배열을 주면 화면이 끝없이 다시 그려진다. */
+const NO_EXTRA: BandGame[] = [];
 
 type Mode = "band" | "analysis";
 
@@ -90,9 +82,6 @@ export default function GeneratorScreen() {
       style={styles.container}
       contentContainerStyle={[styles.content, { paddingBottom: spacing.xl + insets.bottom }]}
     >
-      <Scoreboard />
-      <LivePopularity drawNo={drawNo} />
-
       <View style={styles.tabs}>
         {MODES.map((m) => {
           const active = m.id === mode;
@@ -112,6 +101,10 @@ export default function GeneratorScreen() {
 
       {mode === "band" && <BandSection drawNo={drawNo} breakpoint={breakpoint} />}
       {mode === "analysis" && <AnalysisSection drawNo={drawNo} breakpoint={breakpoint} />}
+
+      {/* 성적표와 집계는 맨 아래다. 위에 있을 때는 번호를 보려고 두 화면을 내려야 했다. */}
+      <Scoreboard />
+      <LivePopularity drawNo={drawNo} />
     </ScrollView>
   );
 }
@@ -156,74 +149,52 @@ function LivePopularity({ drawNo }: { drawNo: number }) {
 
 // ---------- 번호대 분석 ----------
 
-// 첫 화면은 날짜 시드로 뽑은 "오늘의 추천" - 스레드에 올라간 번호와 같다. "다시 뽑기"를
-// 누르면 시드 없이 완전 무작위로 바뀌어 그 사람만의 번호가 된다.
+// 첫 화면은 날짜 시드로 뽑은 "오늘의 추천" - 스레드에 올라간 번호와 같다. "더 뽑기"를
+// 누르면 시드 없이 완전 무작위로 뽑은 그 사람만의 번호가 아래에 붙는다.
 function BandSection({ drawNo, breakpoint }: { drawNo: number; breakpoint: "small" | "medium" | "large" }) {
   const dateKey = useMemo(() => kstDateKey(), []);
-  const [games, setGames] = useState<BandGame[]>(() => generateDailyBandGames(dateKey));
-  const [isToday, setIsToday] = useState(true);
-  const addTickets = useMyLottoTickets((s) => s.addTickets);
-  const credits = useDrawCredits();
-  const [drawing, setDrawing] = useState(false);
+  const scope = `${dateKey}|${BAND_SOURCE}`;
+  const daily = useMemo(() => generateDailyBandGames(dateKey), [dateKey]);
+  const extra = useGeneratorSession((s) => s.bandExtra[scope] ?? NO_EXTRA);
+  const games = useMemo(() => [...daily, ...extra], [daily, extra]);
+  const isToday = extra.length === 0;
+  const gate = useDrawGate(BAND_SOURCE, drawNo, DRAW_UNIT);
+  const numbers = useMemo(() => games.map((g) => g.numbers), [games]);
+  const picks = useGamePicks(numbers);
 
-  // 화면에 뜨는 모든 게임을 성적표 집계로 보낸다(오늘의 추천이든 다시 뽑기든) - 보관함에
-  // 저장하는 사람만 세면 표본이 너무 적어진다. games는 다시 뽑아도 기존 게임을 그대로 쌓아가므로
-  // 지금까지 보낸 개수를 기억해 두고 새로 늘어난 뒤쪽만 보낸다(안 그러면 이전 게임을 또 센다).
-  const recordedCountRef = useRef(0);
+  // 화면에 뜨는 모든 게임을 성적표 집계로 보낸다(오늘의 추천이든 더 뽑은 것이든) - 보관함에
+  // 저장하는 사람만 세면 표본이 너무 적어진다. 오늘의 추천은 화면을 열 때마다 같은 번호라
+  // 하루에 한 번만 보낸다.
+  const hydrated = useHydrated(useGeneratorSession);
   useEffect(() => {
-    if (games.length <= recordedCountRef.current) return;
-    const freshGames = games.slice(recordedCountRef.current);
-    recordedCountRef.current = games.length;
-    recordGeneratedTickets(BAND_SOURCE, drawNo, freshGames.map((g) => g.numbers));
-    logEvent("number_generate", { source: BAND_SOURCE, game_count: freshGames.length });
-  }, [games, drawNo]);
+    if (!hydrated) return;
+    if (useGeneratorSession.getState().markRecorded(scope, daily.length) <= 0) return;
+    recordGeneratedTickets(BAND_SOURCE, drawNo, daily.map((g) => g.numbers));
+    logEvent("number_generate", { source: BAND_SOURCE, game_count: daily.length });
+  }, [hydrated, scope, daily, drawNo]);
 
-  const reroll = useCallback(async () => {
-    if (drawing) return;
-    setDrawing(true);
-    try {
-      const permission = await requestDraw(BAND_SOURCE, drawNo);
-      setGames((prev) => {
-        const exclude = new Set(prev.map((g) => comboKey(g.numbers)));
-        return [...prev, ...generateBandGames(Math.random, GAMES_PER_SET, exclude)];
-      });
-      setIsToday(false);
-      const notice = drawNotice(permission);
-      if (notice) Alert.alert("5게임 더 뽑았어요", notice);
-    } finally {
-      setDrawing(false);
-    }
-  }, [drawing, drawNo]);
+  const drawMore = useCallback(() => {
+    const exclude = new Set(games.map((g) => comboKey(g.numbers)));
+    const fresh = generateBandGames(Math.random, GAMES_PER_SET, exclude);
+    useGeneratorSession.getState().addBandGames(scope, fresh);
+    recordGeneratedTickets(BAND_SOURCE, drawNo, fresh.map((g) => g.numbers));
+    logEvent("number_generate", { source: BAND_SOURCE, game_count: fresh.length });
+  }, [games, scope, drawNo]);
 
   const share = useCallback(async () => {
     logEvent("generator_share", { source: BAND_SOURCE });
-    await Share.share({ message: formatThreadPost(games, { drawNo, installLink: INSTALL_LINK_LINE }) });
-  }, [games, drawNo]);
+    const chosen = new Set(picks.chosen.map(comboKey));
+    await Share.share({
+      message: formatThreadPost(
+        games.filter((g) => chosen.has(comboKey(g.numbers))),
+        { drawNo, installLink: INSTALL_LINK_LINE },
+      ),
+    });
+  }, [games, picks.chosen, drawNo]);
 
   const save = useCallback(() => {
-    const added = addTickets(
-      games.map((g) => ({ drawNo, numbers: g.numbers, purchaseType: null, purchased: false })),
-      "generator-band",
-    );
-    // 새로 들어간 것만 결과 푸시를 등록한다. 산 번호가 아니므로 purchased=false -
-    // 서버가 이 값으로 문구를 가른다(안 산 번호에 당첨을 축하하지 않는다).
-    if (added.length > 0) {
-      // 결과 푸시(추첨 후)만 걸고 추첨 당일 알림은 빠져 있었다 - 스캔 경로와 달라서
-      // 생성기로 저장한 사람은 "오늘 추첨일이에요"를 못 받았다.
-      scheduleDrawReminder(drawNo).catch((err) => reportError(err, "generator-reminder"));
-      registerResultPushSubscription(
-        drawNo,
-        added.map((numbers) => ({ numbers, type: null })),
-        false,
-      );
-    }
-    Alert.alert(
-      added.length > 0 ? "보관함에 저장했어요" : "이미 보관함에 있어요",
-      added.length > 0
-        ? `${drawNo}회 ${added.length}게임을 보관함에 넣었어요. 추첨 후 결과를 알림으로 알려드려요.`
-        : `${drawNo}회에 같은 번호가 이미 저장돼 있어요.`,
-    );
-  }, [addTickets, games, drawNo]);
+    saveGamesToVault({ drawNo, games: picks.chosen, source: "generator-band", purchased: false });
+  }, [picks.chosen, drawNo]);
 
   return (
     <>
@@ -233,7 +204,7 @@ function BandSection({ drawNo, breakpoint }: { drawNo: number; breakpoint: "smal
         </Text>
         <Text style={styles.subtitle}>
           {isToday
-            ? `오늘(${dateKey})의 추천 5게임이에요. 다시 뽑으면 5게임이 더 나와요.`
+            ? `오늘(${dateKey})의 추천 5게임이에요. 더 뽑으면 5게임씩 아래에 붙어요.`
             : `지금까지 뽑은 ${games.length}게임이에요.`}
         </Text>
       </View>
@@ -244,7 +215,11 @@ function BandSection({ drawNo, breakpoint }: { drawNo: number; breakpoint: "smal
           고(23~45)는 2:4, 3:3, 4:2 중 하나로 맞췄어요.
         </Text>
         {games.map((game, i) => (
-          <View key={game.numbers.join(",")} style={styles.bandGame}>
+          <PickableGame
+            key={game.numbers.join(",")}
+            picked={picks.isPicked(game.numbers)}
+            onToggle={() => picks.toggle(game.numbers)}
+          >
             <View style={styles.gameRow}>
               <Text style={styles.letter}>{i + 1}</Text>
               <View style={styles.balls}>
@@ -256,17 +231,18 @@ function BandSection({ drawNo, breakpoint }: { drawNo: number; breakpoint: "smal
             <Text style={styles.bandMeta}>
               구간 {game.bandPattern} · 저고 {game.lowHighRatio}
             </Text>
-          </View>
+          </PickableGame>
         ))}
       </View>
 
       <GeneratorActions
         drawn={games.length}
-        drawing={drawing}
-        drawLabel={drawing ? "잠시만요…" : drawButtonLabel("다시 뽑기", needsAdForDraw(credits, BAND_SOURCE, drawNo))}
-        onDraw={reroll}
+        drawing={gate.drawing}
+        drawLabel={gate.label}
+        onDraw={() => gate.draw(drawMore)}
         onSave={save}
         onShare={share}
+        pickedCount={picks.pickedCount}
       />
     </>
   );
@@ -403,7 +379,8 @@ function AnalysisSection({ drawNo, breakpoint }: { drawNo: number; breakpoint: "
           );
         })}
       </View>
-      {/* 분석법을 바꾸면 더 뽑기 횟수도 처음부터 다시 센다 - key로 상태를 버린다. */}
+      {/* 분석법마다 화면 상태(고른 게임 등)는 따로다. 더 뽑은 회수는 useGeneratorSession이
+          들고 있어서 분석법을 오가도 안 사라진다. */}
       <RecipeAnalysis key={method.recipe.id} method={method} drawNo={drawNo} breakpoint={breakpoint} />
     </>
   );
@@ -425,10 +402,10 @@ function RecipeAnalysis({
     queryFn: getDrawsForBacktest,
     staleTime: 60 * 60 * 1000,
   });
-  const [extraRounds, setExtraRounds] = useState(0);
-  const [drawing, setDrawing] = useState(false);
-  const addTickets = useMyLottoTickets((s) => s.addTickets);
-  const credits = useDrawCredits();
+  const source = mathSource(recipe.id);
+  const scope = `${drawNo}|${source}`;
+  const extraRounds = useGeneratorSession((s) => s.rounds[scope] ?? 0);
+  const gate = useDrawGate(source, drawNo, DRAW_UNIT);
 
   const analysis = useMemo(
     () => (draws && draws.length > 0 ? analyzeWithRecipe(recipe, draws, RULE, drawNo) : null),
@@ -448,17 +425,19 @@ function RecipeAnalysis({
     });
   }, [recipe, draws, drawNo, extraRounds]);
 
-  // games는 "더 뽑기"를 눌러도 앞서 받은 게임을 그대로 포함한 전체 목록이다(같은 시드로
-  // 이어 뽑으니 앞부분이 그대로 유지된다). 그래서 매번 통째로 보내면 같은 게임을 두 번
-  // 세게 된다 - 지금까지 보낸 개수를 기억해 두고 새로 늘어난 뒤쪽만 보낸다.
-  const recordedCountRef = useRef(0);
+  const picks = useGamePicks(games);
+
+  // games는 "더 뽑기"를 눌러도 앞서 받은 게임을 그대로 포함한 전체 목록이고, 같은 회차에는
+  // 언제 열어도 같은 번호다. 그래서 어디까지 보냈는지를 폰에 적어두고 늘어난 뒤쪽만 보낸다 -
+  // 화면 안에서만 기억했을 때는 들어올 때마다 같은 5게임을 또 셌다.
+  const hydrated = useHydrated(useGeneratorSession);
   useEffect(() => {
-    if (games.length <= recordedCountRef.current) return;
-    const freshGames = games.slice(recordedCountRef.current);
-    recordedCountRef.current = games.length;
-    recordGeneratedTickets(mathSource(recipe.id), drawNo, freshGames);
-    logEvent("number_generate", { source: mathSource(recipe.id), game_count: freshGames.length });
-  }, [games, drawNo, recipe.id]);
+    if (!hydrated || games.length === 0) return;
+    const fresh = useGeneratorSession.getState().markRecorded(scope, games.length);
+    if (fresh <= 0) return;
+    recordGeneratedTickets(source, drawNo, games.slice(games.length - fresh));
+    logEvent("number_generate", { source, game_count: fresh });
+  }, [hydrated, games, drawNo, scope, source]);
 
   // 파스칼의 계산 - 번호를 고르는 것과 상관없이 "그 조건을 만족하는 조합이 몇 개인가"다.
   const compressed = recipe.candidateCount < RULE.maxNumber;
@@ -479,22 +458,9 @@ function RecipeAnalysis({
     [method.showSumDistribution, draws],
   );
 
-  const drawMore = useCallback(async () => {
-    if (drawing) return;
-    setDrawing(true);
-    try {
-      const permission = await requestDraw(mathSource(recipe.id), drawNo);
-      setExtraRounds((n) => n + 1);
-      const notice = drawNotice(permission);
-      if (notice) Alert.alert("5게임 더 뽑았어요", notice);
-    } finally {
-      setDrawing(false);
-    }
-  }, [drawing, drawNo, recipe.id]);
-
   const share = useCallback(async () => {
-    logEvent("generator_share", { source: mathSource(recipe.id) });
-    const lines = games.map((game, i) => `${i + 1} ${game.join(", ")}`);
+    logEvent("generator_share", { source });
+    const lines = picks.chosen.map((game, i) => `${i + 1} ${game.join(", ")}`);
     await Share.share({
       message: [
         compressed ? `${drawNo}회 ${method.title} - 45개에서 후보 ${recipe.candidateCount}개` : `${drawNo}회 ${method.title}`,
@@ -507,31 +473,11 @@ function RecipeAnalysis({
         INSTALL_LINK_LINE,
       ].join("\n"),
     });
-  }, [games, drawNo, analysis, method.title, recipe.id, recipe.candidateCount, compressed]);
+  }, [picks.chosen, drawNo, analysis, method.title, source, recipe.candidateCount, compressed]);
 
   const save = useCallback(() => {
-    const added = addTickets(
-      games.map((numbers) => ({ drawNo, numbers, purchaseType: null, purchased: false })),
-      "generator-math",
-    );
-    // 새로 들어간 것만 결과 푸시를 등록한다. 산 번호가 아니므로 purchased=false -
-    // 서버가 이 값으로 문구를 가른다(안 산 번호에 당첨을 축하하지 않는다).
-    if (added.length > 0) {
-      // 결과 푸시(추첨 후)만 걸고 추첨 당일 알림은 빠져 있었다 - 위 띠 생성기와 같은 수정.
-      scheduleDrawReminder(drawNo).catch((err) => reportError(err, "generator-reminder"));
-      registerResultPushSubscription(
-        drawNo,
-        added.map((numbers) => ({ numbers, type: null })),
-        false,
-      );
-    }
-    Alert.alert(
-      added.length > 0 ? "보관함에 저장했어요" : "이미 보관함에 있어요",
-      added.length > 0
-        ? `${drawNo}회 ${added.length}게임을 보관함에 넣었어요. 추첨 후 결과를 알림으로 알려드려요.`
-        : `${drawNo}회에 같은 번호가 이미 저장돼 있어요.`,
-    );
-  }, [addTickets, games, drawNo, recipe.id]);
+    saveGamesToVault({ drawNo, games: picks.chosen, source: "generator-math", purchased: false });
+  }, [picks.chosen, drawNo]);
 
   if (isLoading) {
     return (
@@ -579,6 +525,45 @@ function RecipeAnalysis({
           {compressed ? `45개에서 후보 ${recipe.candidateCount}개로 좁혔어요.` : "번호는 45개 그대로예요."}
         </Text>
       </View>
+
+      {/* 번호와 버튼이 먼저, 어떻게 골랐는지는 그 아래다. 설명이 위에 있을 때는 번호를 보려고
+          한참 내려야 했다. */}
+      <View style={styles.card}>
+        <Text style={styles.name}>
+          {compressed ? `후보 ${recipe.candidateCount}개로 만든` : "조건을 통과한"} {games.length}게임
+        </Text>
+        <Text style={styles.method}>{method.combo}으로 걸렀어요.</Text>
+        {games.map((game, i) => (
+          <PickableGame key={game.join(",")} picked={picks.isPicked(game)} onToggle={() => picks.toggle(game)}>
+            <View style={styles.gameRow}>
+              <Text style={styles.letter}>{i + 1}</Text>
+              <View style={styles.balls}>
+                {game.map((n) => (
+                  <LottoBall key={n} number={n} size="small" />
+                ))}
+              </View>
+            </View>
+            {method.showGaps && <Text style={styles.bandMeta}>간격 {gapsOf(game).join(" · ")}</Text>}
+            {method.showSumZ && (
+              <Text style={styles.bandMeta}>
+                합계 {game.reduce((s, n) => s + n, 0)} · z{" "}
+                {sumZScore(game.reduce((s, n) => s + n, 0), RULE) >= 0 ? "+" : ""}
+                {sumZScore(game.reduce((s, n) => s + n, 0), RULE).toFixed(2)}
+              </Text>
+            )}
+          </PickableGame>
+        ))}
+      </View>
+
+      <GeneratorActions
+        drawn={games.length}
+        drawing={gate.drawing}
+        drawLabel={gate.label}
+        onDraw={() => gate.draw(() => useGeneratorSession.getState().addRound(scope))}
+        onSave={save}
+        onShare={share}
+        pickedCount={picks.pickedCount}
+      />
 
       {compressed ? (
         <View style={styles.card}>
@@ -650,44 +635,6 @@ function RecipeAnalysis({
           )}
         </View>
       )}
-
-      <View style={styles.card}>
-        <Text style={styles.name}>
-          {compressed ? `후보 ${recipe.candidateCount}개로 만든` : "조건을 통과한"} {games.length}게임
-        </Text>
-        <Text style={styles.method}>{method.combo}으로 걸렀어요.</Text>
-        {games.map((game, i) => (
-          <View key={game.join(",")} style={styles.bandGame}>
-            <View style={styles.gameRow}>
-              <Text style={styles.letter}>{i + 1}</Text>
-              <View style={styles.balls}>
-                {game.map((n) => (
-                  <LottoBall key={n} number={n} size="small" />
-                ))}
-              </View>
-            </View>
-            {method.showGaps && <Text style={styles.bandMeta}>간격 {gapsOf(game).join(" · ")}</Text>}
-            {method.showSumZ && (
-              <Text style={styles.bandMeta}>
-                합계 {game.reduce((s, n) => s + n, 0)} · z{" "}
-                {sumZScore(game.reduce((s, n) => s + n, 0), RULE) >= 0 ? "+" : ""}
-                {sumZScore(game.reduce((s, n) => s + n, 0), RULE).toFixed(2)}
-              </Text>
-            )}
-          </View>
-        ))}
-      </View>
-
-      <GeneratorActions
-        drawn={games.length}
-        drawing={drawing}
-        drawLabel={
-          drawing ? "잠시만요…" : drawButtonLabel("다시 뽑기", needsAdForDraw(credits, mathSource(recipe.id), drawNo))
-        }
-        onDraw={drawMore}
-        onSave={save}
-        onShare={share}
-      />
 
       <Text style={styles.disclaimer}>
         {method.note}
@@ -792,42 +739,9 @@ const styles = StyleSheet.create({
   achievement: { fontSize: 12, color: colors.textMuted },
   method: { fontSize: 13, lineHeight: 19, color: colors.textSecondary, marginBottom: spacing.xs },
   gameRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingVertical: 2 },
-  bandGame: { gap: 2, paddingVertical: 2 },
-  bandMeta: { fontSize: 11, color: colors.textMuted, marginLeft: 32 },
-  letter: { width: 16, fontSize: 15, fontWeight: "700", color: colors.textSecondary },
+  bandMeta: { fontSize: 11, color: colors.textMuted, marginLeft: 38 },
+  letter: { width: 22, fontSize: 15, fontWeight: "700", color: colors.textSecondary },
   balls: { flexDirection: "row", flexWrap: "wrap", gap: 6, flex: 1 },
-  // ---------- 내 사주 ----------
-  sajuPillars: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.xs },
-  sajuPillar: {
-    flex: 1,
-    alignItems: "center",
-    paddingVertical: spacing.sm,
-    borderRadius: radius.sm,
-    backgroundColor: colors.background,
-  },
-  sajuPillarLabel: { fontSize: 11, color: colors.textMuted },
-  sajuPillarValue: { fontSize: 16, fontWeight: "700", color: colors.textPrimary },
-  sajuNote: { fontSize: 11, color: colors.textMuted, marginTop: spacing.xs },
-  sajuLine: { fontSize: 13, lineHeight: 20, color: colors.textSecondary, marginTop: spacing.xs },
-  sajuStrong: { fontWeight: "700", color: colors.primary },
-  sajuTodayRow: { flexDirection: "row", alignItems: "baseline", gap: spacing.sm },
-  sajuGrade: { fontSize: 18, fontWeight: "700", color: colors.textPrimary },
-  sajuScore: { fontSize: 14, color: colors.textSecondary },
-  sajuReason: { fontSize: 14, lineHeight: 21, color: colors.textPrimary, marginBottom: spacing.sm },
-  sajuDrawNote: { fontSize: 12, color: colors.textMuted, marginTop: spacing.xs },
-  // 흐린 회색 밑줄 글자는 눌러도 되는 자리로 안 읽힌다(2026-12-21 실기기 지적).
-  // 테두리를 줘서 버튼으로 보이게 하고 글자색도 올린다 - ≡ 버튼을 고친 것과 같은 이유다.
-  sajuEdit: {
-    alignSelf: "center",
-    marginTop: spacing.sm,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  sajuEditText: { fontSize: 14, fontWeight: "600", color: colors.textSecondary },
   disclaimer: {
     fontSize: 12,
     lineHeight: 18,

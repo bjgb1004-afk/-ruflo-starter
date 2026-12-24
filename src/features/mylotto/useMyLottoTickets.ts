@@ -62,6 +62,8 @@ interface MyLottoState {
   addTickets: (inputs: NewTicketInput[], source?: string) => number[][];
   markChecked: (id: string, rank: WinRank, prizeAmount: number) => void;
   removeTicket: (id: string) => void;
+  /** 여러 개를 한 번에 지운다. 하나씩 지우면 지울 때마다 저장하고 화면을 다시 그린다. */
+  removeTickets: (ids: readonly string[]) => void;
   clearAll: () => void;
 }
 
@@ -157,6 +159,12 @@ export const useMyLottoTickets = create<MyLottoState>()(
       removeTicket: (id) => {
         const next = { ...get().tickets };
         delete next[id];
+        set({ tickets: next });
+      },
+
+      removeTickets: (ids) => {
+        const next = { ...get().tickets };
+        for (const id of ids) delete next[id];
         set({ tickets: next });
       },
 

@@ -1,4 +1,6 @@
-import { View, Text, Switch, StyleSheet, ActivityIndicator, Alert } from "react-native";
+import { View, Text, Switch, StyleSheet, ActivityIndicator } from "react-native";
+import { colors } from "@/constants/theme";
+import { confirmEnableGeofence } from "./confirmEnable";
 import { useGeofencing } from "./useGeofencing";
 
 export function GeofenceToggle() {
@@ -13,14 +15,7 @@ export function GeofenceToggle() {
       disable();
       return;
     }
-    Alert.alert(
-      "백그라운드 위치 접근 안내",
-      "명당알림을 켜면, 선택한 로또 판매점 근처에 도착했을 때 앱이 백그라운드 상태여도 방문 알림을 보내드리기 위해 백그라운드 위치 정보에 접근합니다. 선택한 판매점 위치만 사용하며, 언제든 이 설정에서 끌 수 있습니다.",
-      [
-        { text: "취소", style: "cancel" },
-        { text: "허용", onPress: enable },
-      ],
-    );
+    confirmEnableGeofence(enable);
   };
 
   const subtitle =
@@ -54,15 +49,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#f0f8ff",
+    backgroundColor: colors.surface,
     paddingHorizontal: 16,
     paddingVertical: 12,
     marginHorizontal: 16,
-    marginTop: 12,
+    marginTop: 8,
     borderRadius: 10,
     gap: 12,
   },
   textGroup: { flex: 1, gap: 2 },
-  title: { fontSize: 14, fontWeight: "700", color: "#000" },
-  subtitle: { fontSize: 12, color: "#666" },
+  title: { fontSize: 14, fontWeight: "700", color: colors.textPrimary },
+  subtitle: { fontSize: 12, color: colors.textSecondary },
 });

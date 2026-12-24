@@ -1,11 +1,12 @@
 import { useMemo } from "react";
-import { View, Text, StyleSheet, ScrollView, ActivityIndicator } from "react-native";
+import { Alert, Pressable, View, Text, StyleSheet, ScrollView, ActivityIndicator } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/features/auth/useAuth";
 import { getAdminOverview } from "@/features/admin/api/adminApi";
 import { ADMIN_EMAILS } from "@/constants/config";
+import { REWARDED_TEST_UNIT_ID, showRewardedAd } from "@/features/ads/showRewardedAd";
 import { Scoreboard } from "@/features/generator/components/Scoreboard";
 import { sourceLabel } from "@/features/generator/sourceLabel";
 import { colors, spacing, radius, cardShadow, numericFont } from "@/constants/theme";
@@ -126,6 +127,29 @@ export default function AdminScreen() {
 
       <Scoreboard />
 
+      {/* 보상형 광고 스위치를 켜기 전에 실제 폰에서 흐름을 확인하는 자리. 구글 시험용 ID라
+          수익에도 부정 트래픽에도 안 잡힌다. */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>보상형 광고 시험</Text>
+        <Text style={styles.emptyText}>구글 시험 광고를 띄워요. 끝까지 볼 때와 중간에 닫을 때를 한 번씩 확인하세요.</Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={async () => {
+            const result = await showRewardedAd(REWARDED_TEST_UNIT_ID);
+            Alert.alert(
+              "시험 결과",
+              result === "earned"
+                ? "✅ 끝까지 봐서 보상이 들어왔어요"
+                : result === "dismissed"
+                  ? "중간에 닫아서 보상이 없어요 (정상)"
+                  : "광고를 못 띄웠어요",
+            );
+          }}
+        >
+          <Text style={styles.linkText}>시험 광고 보기 ›</Text>
+        </Pressable>
+      </View>
+
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>최근 7일 오류 (기능별)</Text>
         {data.errorsByFeature.length === 0 ? (
@@ -145,6 +169,7 @@ export default function AdminScreen() {
 }
 
 const styles = StyleSheet.create({
+  linkText: { fontSize: 14, fontWeight: "700", color: colors.primary },
   container: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg, gap: spacing.lg },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: spacing.md },

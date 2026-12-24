@@ -15,6 +15,8 @@ import { colors, spacing, radius, cardShadow, numericFont } from "@/constants/th
 
 // 홈에 미리 보여줄 회차 수. 전부 펼치면 보관함 화면(/mylotto)과 같아져서 홈이 끝없이 길어진다.
 const VAULT_PREVIEW_GROUPS = 2;
+// 한 회차에서 보여줄 게임 수. 생성기에서 수십 게임을 저장한 사람은 홈이 끝없이 길어졌다.
+const VAULT_PREVIEW_GAMES = 5;
 // "내 주변"의 범위. 걸어서 갈 거리는 아니고 "우리 동네"로 느껴지는 선이다.
 const NEARBY_RADIUS_M = 5_000;
 
@@ -25,6 +27,14 @@ const NEARBY_RADIUS_M = 5_000;
 function heroLines(result: HomeResult): { tag: string; headline: string; isAmount: boolean } {
   switch (result.kind) {
     case "won":
+      // 사지 않은 번호다. 폭죽도 "당첨"도 쓰지 않는다 - 받을 수 있는 돈으로 읽힌다.
+      if (!result.purchased) {
+        return {
+          tag: `저장만 한 번호 ${result.count}게임이 ${result.rank}등이었어요`,
+          headline: `샀다면 ${result.totalPrize.toLocaleString()}원`,
+          isAmount: false,
+        };
+      }
       return {
         tag: `🎉 ${result.rank}등 ${result.count}장 당첨`,
         headline: `${result.totalPrize.toLocaleString()}원`,
@@ -41,7 +51,11 @@ function heroLines(result: HomeResult): { tag: string; headline: string; isAmoun
         isAmount: false,
       };
     case "none":
-      return { tag: "저장된 내 번호 없음", headline: "QR을 찍어 확인하세요", isAmount: false };
+      return {
+        tag: result.hasOlder ? "이번 회차에 저장한 번호는 없어요" : "저장된 내 번호 없음",
+        headline: "QR을 찍어 확인하세요",
+        isAmount: false,
+      };
   }
 }
 
@@ -236,6 +250,8 @@ export default function HomeScreen() {
               tickets={group.tickets}
               draw={drawsByNo.get(group.drawNo)}
               onDelete={() => handleDeleteGroup(group)}
+              maxGames={VAULT_PREVIEW_GAMES}
+              onMore={() => router.push("/mylotto")}
             />
           ))
         )}

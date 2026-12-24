@@ -5,8 +5,9 @@ import { hasFreeDraw, useDrawCredits, type DrawCreditsState } from "./useDrawCre
 // "한 번 더 뽑기"를 눌렀을 때 뽑게 해줄지 정한다. 왜 뽑게 해줬는지까지 돌려줘서
 // 화면이 알맞은 말을 띄울 수 있게 한다.
 //
-// 어떤 경우에도 뽑기를 막지 않는다. 광고가 안 붙은 빌드거나 광고 재고가 없을 때 막으면
-// 유저 눈에는 기능이 고장난 것으로 보이는데, 정작 우리가 버는 돈은 0이다.
+// 광고가 안 붙은 빌드거나 광고 재고가 없을 때는 절대 막지 않는다. 막으면 유저 눈에는 기능이
+// 고장난 것으로 보이는데, 정작 우리가 버는 돈은 0이다. 막는 건 단 하나, 광고가 떴는데
+// 유저가 중간에 닫은 경우("dismissed")다 - 그때도 주면 광고를 볼 이유가 없어진다.
 
 export type DrawPermission =
   // 광고 기능이 없는 빌드(또는 광고를 끈 상태) - 전부 공짜
@@ -17,8 +18,10 @@ export type DrawPermission =
   | "pass"
   // 방금 광고를 끝까지 봤다 - 5분이 열렸다
   | "rewarded"
-  // 광고를 못 띄웠다(재고 없음·오프라인·중간에 닫음) - 이번 한 번만 그냥 준다
-  | "ad-unavailable";
+  // 광고를 못 띄웠다(재고 없음·오프라인) - 이번 한 번만 그냥 준다
+  | "ad-unavailable"
+  // 광고를 끝까지 안 보고 닫았다 - 뽑지 않는다
+  | "dismissed";
 
 export async function requestDraw(key: string, drawNo: number): Promise<DrawPermission> {
   if (!shouldGateWithRewardedAd()) return "ads-off";
@@ -32,7 +35,7 @@ export async function requestDraw(key: string, drawNo: number): Promise<DrawPerm
     useDrawCredits.getState().startPass();
     return "rewarded";
   }
-  return "ad-unavailable";
+  return result === "dismissed" ? "dismissed" : "ad-unavailable";
 }
 
 /**

@@ -1,5 +1,5 @@
 import { View, Text, StyleSheet, type StyleProp, type ViewStyle, type TextStyle } from "react-native";
-import { LottoBall, getBallSizePx } from "@/components/LottoBall";
+import { LottoBall, getBallSizePx, type BallSize } from "@/components/LottoBall";
 import { useResponsive } from "@/utils/responsive";
 
 // 실제 동행복권 공식 사이트처럼 당첨번호와 일치하는 숫자만 색공으로, 나머지는 일반
@@ -20,7 +20,7 @@ export function TicketNumberRow({
   numbers: number[];
   winningSet: Set<number> | null | undefined;
   bonusNumber?: number;
-  ballSize: "xs" | "small" | "large";
+  ballSize: BallSize;
   containerStyle?: StyleProp<ViewStyle>;
   plainTextStyle?: StyleProp<TextStyle>;
 }) {

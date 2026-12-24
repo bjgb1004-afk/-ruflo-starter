@@ -1,10 +1,12 @@
 import { FlatList, StyleSheet, Text, View, Pressable, ActivityIndicator, Alert } from "react-native";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useLocalSearchParams } from "expo-router";
+import { Link, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useState, memo } from "react";
 import { supabase } from "@/lib/supabase";
 import type { StoreRankingStats } from "@/types/database.types";
 import { useSelectedStores } from "@/features/geofencing/useSelectedStores";
+import { useGeofencing } from "@/features/geofencing/useGeofencing";
+import { confirmEnableGeofence } from "@/features/geofencing/confirmEnable";
 import { Dropdown } from "@/components/Dropdown";
 import { colors, spacing, radius, cardShadow, numericFont } from "@/constants/theme";
 import { GEOFENCE_FREE_TIER_MAX } from "@/constants/config";
@@ -24,9 +26,12 @@ const identityKey = (s: string) => s;
 const RankingRow = memo(function RankingRow({
   item,
   rank,
+  onSelected,
 }: {
   item: RankingStoreWithLocation;
   rank: number | null;
+  /** 알림 받을 판매점으로 새로 골랐을 때. 알림이 꺼져 있으면 화면이 켜는 길로 잇는다. */
+  onSelected: () => void;
 }) {
   const isSelected = useSelectedStores((s) => !!s.stores[item.id]);
   const toggle = useSelectedStores((s) => s.toggle);
@@ -41,8 +46,10 @@ const RankingRow = memo(function RankingRow({
     });
     if (result === null) {
       Alert.alert("선택 제한", `명당알림은 최대 ${GEOFENCE_FREE_TIER_MAX}개까지만 선택할 수 있어요.`);
+    } else if (result) {
+      onSelected();
     }
-  }, [toggle, item]);
+  }, [toggle, item, onSelected]);
 
   const rankBadgeStyle =
     rank === 1
@@ -90,6 +97,23 @@ export default function RankingScreen() {
   const [selectedCity, setSelectedCity] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const selectedCount = useSelectedStores((s) => Object.keys(s.stores).length);
+  // 종을 누르면 판매점 상세와 똑같이 그 자리에서 알림까지 켠다. 전에는 고르기만 되고
+  // 알림은 꺼진 채였는데, 안내는 이미 없어진 "설정 탭"을 가리켰다.
+  const {
+    status: geofenceStatus,
+    errorMessage: geofenceError,
+    enable: enableGeofence,
+    refresh: refreshGeofence,
+  } = useGeofencing();
+  // 판매점 상세에서 알림을 켜고 돌아온 경우를 다시 읽는다.
+  useFocusEffect(
+    useCallback(() => {
+      refreshGeofence().catch(() => {});
+    }, [refreshGeofence]),
+  );
+  const askToEnable = useCallback(() => {
+    if (geofenceStatus !== "enabled") confirmEnableGeofence(enableGeofence);
+  }, [geofenceStatus, enableGeofence]);
 
   // 지역 통계 탭에서 특정 시/도 막대를 눌러 넘어온 경우, 그 시/도의 시도별 랭킹으로 바로 진입
   const { sido: sidoParam } = useLocalSearchParams<{ sido?: string }>();
@@ -185,9 +209,9 @@ export default function RankingScreen() {
     ({ item }: { item: RankingStoreWithLocation }) => {
       const rank =
         rankingType === "nation" ? item.nation_rank : selectedCity ? item.city_rank : item.province_rank;
-      return <RankingRow item={item} rank={rank} />;
+      return <RankingRow item={item} rank={rank} onSelected={askToEnable} />;
     },
-    [rankingType, selectedCity],
+    [rankingType, selectedCity, askToEnable],
   );
 
   const storeKeyExtractor = useCallback((item: RankingStoreWithLocation) => item.id, []);
@@ -201,11 +225,18 @@ export default function RankingScreen() {
   return (
     <View style={styles.container}>
       {selectedCount > 0 && (
-        <View style={styles.geofenceHint}>
+        <Pressable
+          style={styles.geofenceHint}
+          onPress={askToEnable}
+          disabled={geofenceStatus === "enabled" || geofenceStatus === "loading"}
+          accessibilityRole="button"
+        >
           <Text style={styles.geofenceHintText}>
-            🔔 알림 받을 판매점 {selectedCount}개 선택됨 · 설정 탭에서 알림을 켤 수 있어요
+            {geofenceStatus === "enabled"
+              ? `🔔 고른 판매점 ${selectedCount}개 근처에 가면 알려드려요`
+              : (geofenceError ?? `🔕 판매점 ${selectedCount}개를 골랐지만 알림이 꺼져 있어요 · 눌러서 켜기`)}
           </Text>
-        </View>
+        </Pressable>
       )}
 
       {/* 탭 선택 */}

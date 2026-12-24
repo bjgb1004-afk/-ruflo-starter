@@ -4,8 +4,8 @@ import Constants from "expo-constants";
 import { Platform } from "react-native";
 import { supabase } from "@/lib/supabase";
 import { reportError } from "@/lib/errorLog";
-import { logEvent } from "@/lib/analytics";
 import { useNotificationSettings } from "@/features/notifications/useNotificationSettings";
+import { useFirstSavePrompt } from "@/features/notifications/useFirstSavePrompt";
 import type { GameType } from "@/features/qr/parseLottoQr";
 
 const RESULT_CHANNEL_ID = "draw-result";
@@ -52,6 +52,42 @@ async function reconcileToken(token: string): Promise<void> {
   }
 }
 
+/**
+ * 지금 저장하면 결과 알림이 어떻게 되는지.
+ *  - on   간다
+ *  - ask  아직 물어본 적이 없다. 안내 창을 띄운다
+ *  - off  설정에서 껐거나, 안내 창에서 거절했다. 다시 묻지 않는다(되살리는 길은 앱 설정)
+ */
+export type ResultPushState = "on" | "ask" | "off";
+
+export async function getResultPushState(): Promise<ResultPushState> {
+  const { drawAlerts, showPermissionCard } = useNotificationSettings.getState();
+  if (!drawAlerts) return "off";
+  try {
+    const { status } = await Notifications.getPermissionsAsync();
+    if (status === "granted") return "on";
+  } catch (err) {
+    reportError(err, "mylotto-push-state");
+    return "off";
+  }
+  return showPermissionCard ? "ask" : "off";
+}
+
+type Registration = [drawNo: number, games: { numbers: number[]; type: GameType | null }[], purchased: boolean];
+
+// 안내 창의 답을 기다리는 등록. "받기"를 누르면 그때 보내고, 거절하면 버린다.
+let waiting: Registration[] = [];
+
+export async function flushWaitingResultPush(): Promise<void> {
+  const list = waiting;
+  waiting = [];
+  for (const args of list) await registerResultPushSubscription(...args);
+}
+
+export function dropWaitingResultPush(): void {
+  waiting = [];
+}
+
 // 추첨 전 티켓을 보관함에 저장할 때 호출한다. 로그인 없는 앱이라 기기의 Expo 푸시 토큰만
 // 익명으로 서버에 등록해두고(번호와 함께), 서버 배치(sendMylottoNotifications.ts)가 추첨
 // 직후 결과를 계산해 실제 당첨/낙첨 내용으로 푸시를 보낸다 - 로컬 알림(drawReminders.ts)은
@@ -65,23 +101,18 @@ export async function registerResultPushSubscription(
   purchased: boolean,
 ): Promise<void> {
   try {
-    // 설정 스위치는 호출하는 화면이 아니라 여기서 본다 - 부르는 자리가 여러 곳이라(스캔,
-    // 생성기) 호출부마다 조건을 달면 새 저장 경로를 붙일 때 조용히 빠진다. 권한을 묻기
-    // 전에 본다: 끈 유저에게 OS 권한 창을 띄우지 않기 위해서다.
-    if (!useNotificationSettings.getState().drawAlerts) return;
-
-    const { status: existing } = await Notifications.getPermissionsAsync();
-    let status = existing;
-    if (status !== "granted") {
-      const req = await Notifications.requestPermissionsAsync();
-      status = req.status;
-      // 권한 창을 실제로 띄운 경우만 센다 - 이미 허용해 둔 사람까지 세면 허용률이 부푼다.
-      logEvent("notification_permission", {
-        result: status === "granted" ? "granted" : "denied",
-        source: "save",
-      });
+    // 설정 스위치와 권한은 호출하는 화면이 아니라 여기서 본다 - 부르는 자리가 여러 곳이라(스캔,
+    // 생성기) 호출부마다 조건을 달면 새 저장 경로를 붙일 때 조용히 빠진다.
+    //
+    // 여기서 폰의 권한 창을 바로 띄우지 않는다. 왜 필요한지 설명하는 안내 창이 먼저다 -
+    // 예전엔 둘이 동시에 떴다.
+    const state = await getResultPushState();
+    if (state === "off") return;
+    if (state === "ask") {
+      waiting.push([drawNo, games, purchased]);
+      useFirstSavePrompt.getState().ask();
+      return;
     }
-    if (status !== "granted") return; // 권한 거부 - 조용히 건너뜀(로컬 리마인더는 별도로 동작)
 
     await ensureResultChannel();
 

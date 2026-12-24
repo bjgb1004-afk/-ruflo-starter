@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { NumberPicker } from "@/components/NumberPicker";
@@ -7,10 +7,7 @@ import { LottoBall } from "@/components/LottoBall";
 import { getDrawsForBacktest } from "@/features/backtest/api/backtestDrawsApi";
 import { replay, hitDescription, RANK_LABEL, type ReplayHit, type ReplayResult } from "@/features/backtest/replay";
 import { upcomingDrawNo } from "@/features/generator/geniusGenerator";
-import { useMyLottoTickets } from "@/features/mylotto/useMyLottoTickets";
-import { scheduleDrawReminder } from "@/features/mylotto/drawReminders";
-import { registerResultPushSubscription } from "@/features/mylotto/pushSubscription";
-import { reportError } from "@/lib/errorLog";
+import { saveGamesToVault } from "@/features/mylotto/saveGames";
 import { logEvent } from "@/lib/analytics";
 import { INSTALL_LINK_LINE } from "@/lib/appStoreLink";
 
@@ -56,7 +53,6 @@ export default function ReplayScreen() {
   const [result, setResult] = useState<ReplayResult | null>(null);
   // 지난 회차를 되짚어 보다 "이 번호로 실제로 사 보겠다"가 되는 흐름이라, 저장은 다음 회차로 넣는다.
   const drawNo = useMemo(() => upcomingDrawNo(), []);
-  const addTickets = useMyLottoTickets((s) => s.addTickets);
   // 결과는 버튼 아래에 생긴다. 안 옮겨주면 눌러도 화면이 그대로라 아무 일도 안 일어난 줄 안다.
   const scrollRef = useRef<ScrollView>(null);
 
@@ -71,27 +67,8 @@ export default function ReplayScreen() {
   }, [draws, complete, selected, spanIndex]);
 
   const save = useCallback(() => {
-    const added = addTickets([{ drawNo, numbers: selected, purchaseType: null, purchased: false }], "replay");
-    // 저장만 하고 알림을 안 걸던 자리였다 - 아래 알럿은 "추첨 후 알려드려요"라고 말하는데
-    // 실제로는 앱을 열어야만 대조가 돌아(useAutoCheckTickets) 한 통도 안 갔다.
-    // 스캔 경로와 같은 두 가지를 건다: 추첨 시각 로컬 알림 + 추첨 후 결과 푸시.
-    if (added.length > 0) {
-      scheduleDrawReminder(drawNo).catch((err) => reportError(err, "replay-reminder"));
-      // 산 번호가 아니므로 purchased=false - 서버가 이 값으로 문구를 가른다
-      // (안 산 번호에 당첨을 축하하지 않는다).
-      registerResultPushSubscription(
-        drawNo,
-        added.map((numbers) => ({ numbers, type: null })),
-        false,
-      );
-    }
-    Alert.alert(
-      added.length > 0 ? "보관함에 저장했어요" : "이미 보관함에 있어요",
-      added.length > 0
-        ? `${drawNo}회로 넣었어요. 추첨 후 결과를 알림으로 알려드려요.`
-        : `${drawNo}회에 같은 번호가 이미 저장돼 있어요.`,
-    );
-  }, [addTickets, drawNo, selected]);
+    saveGamesToVault({ drawNo, games: [selected], source: "replay", purchased: false });
+  }, [drawNo, selected]);
 
   // 공유 문구에도 "실제로 받은 돈이 아니다"가 반드시 남아야 한다. 금액만 떼어내 퍼지면
   // 화면의 주의문구가 빠진 채로 돌아다녀 사실과 다르게 읽힌다.
@@ -262,7 +239,7 @@ export default function ReplayScreen() {
       </View>
       {complete && (
         // 누를 이유를 누르기 전에 보여준다. 전에는 저장을 누른 뒤에야 알럿으로 알려줬다.
-        <Text style={styles.saveHint}>저장하면 토요일 추첨 뒤에 결과를 알림으로 알려드려요.</Text>
+        <Text style={styles.saveHint}>저장하면 토요일 추첨 뒤에 결과를 맞춰봐 드려요.</Text>
       )}
 
       <Text style={styles.disclaimer}>

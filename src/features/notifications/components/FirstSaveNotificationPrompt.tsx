@@ -3,6 +3,8 @@ import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import * as Notifications from "expo-notifications";
 import { useMyLottoTickets } from "@/features/mylotto/useMyLottoTickets";
 import { scheduleWeeklyDrawReminder } from "@/features/mylotto/drawReminders";
+import { dropWaitingResultPush, flushWaitingResultPush } from "@/features/mylotto/pushSubscription";
+import { useFirstSavePrompt } from "@/features/notifications/useFirstSavePrompt";
 import { useNotificationSettings } from "@/features/notifications/useNotificationSettings";
 import { shouldShowFirstSavePrompt } from "@/features/notifications/firstSaveTrigger";
 import { reportError } from "@/lib/errorLog";
@@ -17,6 +19,9 @@ import { colors, spacing, radius, cardShadow } from "@/constants/theme";
 // 어느 화면에서 저장했는지(QR스캔/생성기/놓친당첨금/직접입력) 안 가린다 - 저장 함수
 // (useMyLottoTickets.addTickets)가 한 곳에 몰려 있어 보관함 개수의 0->1 전환만 보면
 // 화면마다 따로 손 안 대도 전부 잡힌다. app/_layout.tsx에 한 번만 단다.
+//
+// 보관함에 이미 번호가 있지만 권한을 안 물어본 사람은 저장할 때 pushSubscription.ts가
+// useFirstSavePrompt로 이 창을 연다. 폰의 권한 창은 여기서 "받기"를 누른 뒤에만 뜬다.
 export function FirstSaveNotificationPrompt() {
   const ticketCount = useMyLottoTickets((s) => Object.keys(s.tickets).length);
   const showCard = useNotificationSettings((s) => s.showPermissionCard);
@@ -26,6 +31,19 @@ export function FirstSaveNotificationPrompt() {
   const [granted, setGranted] = useState<boolean | null>(null);
   const [stage, setStage] = useState<"hidden" | "ask" | "granted" | "declined">("hidden");
   const prevCount = useRef<number | null>(null);
+  const asked = useFirstSavePrompt((s) => s.asked);
+
+  const open = useCallback(() => {
+    setStage((current) => {
+      if (current !== "hidden") return current;
+      logEvent("notification_card_shown", { trigger: "first_save" });
+      return "ask";
+    });
+  }, []);
+
+  useEffect(() => {
+    if (asked > 0) open();
+  }, [asked, open]);
 
   useEffect(() => {
     let alive = true;
@@ -45,14 +63,12 @@ export function FirstSaveNotificationPrompt() {
   useEffect(() => {
     const trigger = shouldShowFirstSavePrompt(prevCount.current, ticketCount);
     prevCount.current = ticketCount;
-    if (trigger && showCard && granted === false) {
-      setStage("ask");
-      logEvent("notification_card_shown", { trigger: "first_save" });
-    }
-  }, [ticketCount, showCard, granted]);
+    if (trigger && showCard && granted === false) open();
+  }, [ticketCount, showCard, granted, open]);
 
   const decline = useCallback(() => {
     setShowCard(false);
+    dropWaitingResultPush();
     setStage("declined");
   }, [setShowCard]);
 
@@ -72,6 +88,7 @@ export function FirstSaveNotificationPrompt() {
       await scheduleWeeklyDrawReminder();
       setGranted(true);
       setStage("granted");
+      flushWaitingResultPush().catch((err) => reportError(err, "first-save-prompt-flush"));
     } catch (err) {
       reportError(err, "first-save-prompt-enable");
       decline();
@@ -105,7 +122,7 @@ export function FirstSaveNotificationPrompt() {
             <>
               <Text style={styles.title}>알림을 켰어요 🔔</Text>
               <Text style={styles.body}>
-                매주 토요일 추첨 시각에 알려드릴게요. 저장한 번호의 당첨 결과도 같이 알려드려요.
+                저장한 번호의 당첨 결과를 추첨 뒤에 알려드리고, 매주 토요일 오후에도 추첨일을 알려드려요.
               </Text>
               <Pressable style={styles.button} onPress={close}>
                 <Text style={styles.buttonText}>확인</Text>

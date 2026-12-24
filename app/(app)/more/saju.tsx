@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ScrollView, View, Text, Pressable, StyleSheet, Share, Alert } from "react-native";
+import { ScrollView, View, Text, Pressable, StyleSheet, Share } from "react-native";
 import { useRouter } from "expo-router";
 import { usePreventRemove } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -8,14 +8,13 @@ import { colors, spacing, radius, cardShadow } from "@/constants/theme";
 import { useResponsive, getResponsiveFontSize } from "@/utils/responsive";
 import { upcomingDrawNo } from "@/features/generator/geniusGenerator";
 import { kstDateKey } from "@/features/generator/bandGenerator";
-import { useMyLottoTickets } from "@/features/mylotto/useMyLottoTickets";
-import { needsAdForDraw, requestDraw, type DrawPermission } from "@/features/generator/requestDraw";
-import { useDrawCredits } from "@/features/generator/useDrawCredits";
+import { saveGamesToVault } from "@/features/mylotto/saveGames";
+import { useDrawGate } from "@/features/generator/useDrawGate";
+import { useGamePicks } from "@/features/generator/useGamePicks";
+import { PickableGame } from "@/features/generator/components/PickableGame";
+import { useHydrated } from "@/lib/useHydrated";
 import { recordGeneratedTickets } from "@/features/generator/recordGeneratedTickets";
 import { GeneratorActions } from "@/features/generator/components/GeneratorActions";
-import { registerResultPushSubscription } from "@/features/mylotto/pushSubscription";
-import { scheduleDrawReminder } from "@/features/mylotto/drawReminders";
-import { reportError } from "@/lib/errorLog";
 import { logEvent } from "@/lib/analytics";
 import { INSTALL_LINK_LINE } from "@/lib/appStoreLink";
 import { BirthForm } from "@/features/saju/components/BirthForm";
@@ -57,17 +56,6 @@ import { ELEMENT_HANJA, pillarText } from "@/features/saju/engine/ganzhi";
 // 루트 한 곳이라 노출이 안 는다).
 const SAJU_SOURCE = "saju";
 
-// 광고를 봐야 하는 버튼인지에 따라 문구가 달라진다. 유저가 누르기 전에 알아야 한다.
-function drawButtonLabel(base: string, needsAd: boolean): string {
-  return needsAd ? `광고 보고 ${base}` : base;
-}
-
-function drawNotice(permission: DrawPermission): string | null {
-  if (permission === "rewarded") return "고마워요! 앞으로 5분은 광고 없이 마음껏 뽑을 수 있어요.";
-  if (permission === "ad-unavailable") return "지금은 보여드릴 광고가 없어서 한 번 그냥 드려요.";
-  return null;
-}
-
 export default function SajuScreen() {
   const router = useRouter();
   const { breakpoint } = useResponsive();
@@ -78,9 +66,9 @@ export default function SajuScreen() {
   const birth = useBirthProfile((s) => s.birth);
   const setBirth = useBirthProfile((s) => s.setBirth);
   const daily = useSajuDaily();
-  const addTickets = useMyLottoTickets((s) => s.addTickets);
-  const credits = useDrawCredits();
-  const [drawing, setDrawing] = useState(false);
+  // 무료 한 번을 회차(1주일)가 아니라 **날마다** 준다. 번호가 매일 바뀌는 기능이라, 1주일에
+  // 한 번이면 이튿날부터는 늘 광고부터 보게 된다.
+  const gate = useDrawGate(`${SAJU_SOURCE}|${dateKey}`, drawNo, "1게임");
   // 생일을 고치는 중인지. **저장된 생일은 새 생일을 저장할 때만 바뀐다.** 예전에는 버튼을 누르는
   // 순간 생일을 지워서, 그냥 뒤로 나가면 내 사주가 통째로 사라졌다(2026-12-24 실기기 버그).
   const [editing, setEditing] = useState(false);
@@ -115,57 +103,31 @@ export default function SajuScreen() {
 
   // 성적표 집계. 늘어난 만큼만 보낸다 - 앱을 다시 열어도 같은 번호를 또 세지 않는다
   // (저장소가 "오늘 몇 개까지 보냈는지"를 폰에 기억한다).
+  const hydrated = useHydrated(useSajuDaily);
   useEffect(() => {
-    if (draws.length === 0) return;
+    if (!hydrated || draws.length === 0) return;
     const fresh = useSajuDaily.getState().markRecorded(scopeKey, draws.length);
     if (fresh <= 0) return;
     const games = draws.slice(draws.length - fresh).map((d) => d.numbers);
     recordGeneratedTickets(SAJU_SOURCE, drawNo, games);
     logEvent("number_generate", { source: SAJU_SOURCE, game_count: games.length });
-  }, [draws, drawNo, scopeKey]);
+  }, [hydrated, draws, drawNo, scopeKey]);
 
-  const reroll = useCallback(async () => {
-    if (drawing) return;
-    setDrawing(true);
-    try {
-      const permission = await requestDraw(SAJU_SOURCE, drawNo);
-      useSajuDaily.getState().redraw(scopeKey);
-      const notice = drawNotice(permission);
-      if (notice) Alert.alert("한 게임 더 뽑았어요", notice);
-    } finally {
-      setDrawing(false);
-    }
-  }, [drawing, drawNo, scopeKey]);
+  const numbers = useMemo(() => draws.map((d) => d.numbers), [draws]);
+  const picks = useGamePicks(numbers);
 
   const modeLabel = SAJU_MODES.find((m) => m.id === mode)!.label;
   const share = useCallback(async () => {
     logEvent("generator_share", { source: SAJU_SOURCE });
-    const lines = draws.map((d, i) => `${i + 1}. ${d.numbers.join(", ")}`).join("\n");
+    const lines = picks.chosen.map((g, i) => `${i + 1}. ${g.join(", ")}`).join("\n");
     await Share.share({
       message: `${drawNo}회 내 사주 번호 - ${modeLabel} (${dateKey})\n${lines}\n\n${draws[0]?.reason ?? ""}\n${INSTALL_LINK_LINE}`,
     });
-  }, [draws, drawNo, dateKey, modeLabel]);
+  }, [draws, picks.chosen, drawNo, dateKey, modeLabel]);
 
   const save = useCallback(() => {
-    const added = addTickets(
-      draws.map((d) => ({ drawNo, numbers: d.numbers, purchaseType: null, purchased: false })),
-      "generator-saju",
-    );
-    if (added.length > 0) {
-      scheduleDrawReminder(drawNo).catch((err) => reportError(err, "saju-reminder"));
-      registerResultPushSubscription(
-        drawNo,
-        added.map((numbers) => ({ numbers, type: null })),
-        false,
-      );
-    }
-    Alert.alert(
-      added.length > 0 ? "보관함에 저장했어요" : "이미 보관함에 있어요",
-      added.length > 0
-        ? `${drawNo}회 ${added.length}게임을 보관함에 넣었어요. 추첨 후 결과를 알림으로 알려드려요.`
-        : `${drawNo}회에 같은 번호가 이미 저장돼 있어요.`,
-    );
-  }, [addTickets, draws, drawNo]);
+    saveGamesToVault({ drawNo, games: picks.chosen, source: "generator-saju", purchased: false });
+  }, [picks.chosen, drawNo]);
 
   return (
     <ScrollView
@@ -213,9 +175,10 @@ export default function SajuScreen() {
             draws={draws}
             modeLabel={modeLabel}
             drawNo={drawNo}
-            drawing={drawing}
-            needsAd={needsAdForDraw(credits, SAJU_SOURCE, drawNo)}
-            onDraw={reroll}
+            picks={picks}
+            drawing={gate.drawing}
+            drawLabel={gate.label}
+            onDraw={() => gate.draw(() => useSajuDaily.getState().redraw(scopeKey))}
             onSave={save}
             onShare={share}
           />
@@ -304,8 +267,9 @@ function SajuResult({
   draws,
   modeLabel,
   drawNo,
+  picks,
   drawing,
-  needsAd,
+  drawLabel,
   onDraw,
   onSave,
   onShare,
@@ -313,8 +277,9 @@ function SajuResult({
   draws: SajuDraw[];
   modeLabel: string;
   drawNo: number;
+  picks: ReturnType<typeof useGamePicks>;
   drawing: boolean;
-  needsAd: boolean;
+  drawLabel: string;
   onDraw: () => void;
   onSave: () => void;
   onShare: () => void;
@@ -333,19 +298,22 @@ function SajuResult({
             "왜 1번만 풀이가 있냐"가 됐다(2026-12-24). 두 줄로 나눠 세 줄이면 끝난다. */}
         {draws.map((d, i) => (
           <View key={i} style={[styles.gameBlock, i > 0 && styles.gameDivider]}>
-            <View style={styles.game}>
-              <Text style={styles.letter}>{i + 1}</Text>
-              <View style={styles.balls}>
-                {d.numbers.map((n) => (
-                  <LottoBall key={n} number={n} size="small" />
-                ))}
+            <PickableGame picked={picks.isPicked(d.numbers)} onToggle={() => picks.toggle(d.numbers)}>
+              <View style={styles.game}>
+                <Text style={styles.letter}>{i + 1}</Text>
+                <View style={styles.balls}>
+                  {d.numbers.map((n) => (
+                    <LottoBall key={n} number={n} size="small" />
+                  ))}
+                </View>
               </View>
-            </View>
+            </PickableGame>
             <View style={styles.picks}>
               {d.picks.map((p) => (
                 <Text key={p.number} style={styles.pick}>
                   <Text style={styles.strong}>{p.number}</Text> {p.element} ·{" "}
-                  {p.why.length > 0 ? p.why.join(", ") : "고르게 섞음"}
+                  {/* 폭 360짜리 폰에서 한 칸이 한 줄에 들어가게 "오늘 일진"을 줄인다. */}
+                  {p.why.length > 0 ? p.why.join(", ").replace("오늘 일진", "일진") : "고르게 섞음"}
                 </Text>
               ))}
             </View>
@@ -359,10 +327,11 @@ function SajuResult({
       <GeneratorActions
         drawn={draws.length}
         drawing={drawing}
-        drawLabel={drawing ? "잠시만요…" : drawButtonLabel("한 게임 더 뽑기", needsAd)}
+        drawLabel={drawLabel}
         onDraw={onDraw}
         onSave={onSave}
         onShare={onShare}
+        pickedCount={picks.pickedCount}
         promoteAfter={1}
       />
     </>
@@ -398,11 +367,11 @@ const styles = StyleSheet.create({
   strong: { fontWeight: "700", color: colors.primary },
   reason: { fontSize: 14, lineHeight: 21, color: colors.textPrimary, marginBottom: spacing.sm },
   game: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingVertical: 2 },
-  letter: { width: 16, fontSize: 15, fontWeight: "700", color: colors.textSecondary },
+  letter: { width: 22, fontSize: 15, fontWeight: "700", color: colors.textSecondary },
   balls: { flexDirection: "row", flexWrap: "wrap", gap: 6, flex: 1 },
   gameBlock: { paddingVertical: spacing.xs },
   gameDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: spacing.sm },
-  picks: { flexDirection: "row", flexWrap: "wrap", marginLeft: 28, marginTop: spacing.xs, rowGap: 2 },
+  picks: { flexDirection: "row", flexWrap: "wrap", marginTop: spacing.xs, rowGap: 2 },
   pick: { width: "50%", paddingRight: spacing.xs, fontSize: 12, lineHeight: 17, color: colors.textSecondary },
   drawNote: { fontSize: 12, color: colors.textMuted, marginTop: spacing.xs },
   // 흐린 회색 밑줄 글자는 눌러도 되는 자리로 안 읽힌다(2026-12-21 실기기 지적).

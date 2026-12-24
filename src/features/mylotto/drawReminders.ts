@@ -73,17 +73,19 @@ export async function scheduleDrawReminder(drawNo: number): Promise<void> {
 // 유저 눈에 둘은 다른 알림이고 설정에도 따로 있다.
 const WEEKLY_REMINDER_ID = "draw-reminder-weekly";
 const DRAW_WEEKDAY = 7; // 1=일 … 7=토
-const DRAW_HOUR = 20;
-const DRAW_MINUTE = 45;
+// 판매는 토요일 20시에 끝난다. 전에는 추첨 시각(20:45)에 울려서 살 사람에게는 이미 늦었고,
+// 번호를 저장한 사람에게는 위 알림과 똑같은 말이 같은 시각에 두 번 갔다(2026-12-25에 옮김).
+const DRAW_HOUR = 17;
+const DRAW_MINUTE = 0;
 
 /**
- * 매주 토요일 추첨 시각 알림을 예약한다. 설정에서 직접 켠 사람에게만 간다.
+ * 매주 토요일 오후 5시, 판매 마감 전 알림을 예약한다. 설정에서 직접 켠 사람에게만 간다.
  * identifier가 고정이라 여러 번 불러도 쌓이지 않고 마지막 것이 덮어쓴다.
  *
  * 권한을 새로 요청하지 않는다 - 요청은 권한 카드와 보관함 저장 흐름이 맡는다.
  *
- * WEEKLY 트리거는 **기기 현지 시각**으로 운다. 거의 모든 사용자가 한국이라 20:45가
- * 맞지만, 해외에 있으면 그쪽 20:45에 울린다. 회차 번호를 문구에 안 넣은 덕에 틀린 말이
+ * WEEKLY 트리거는 **기기 현지 시각**으로 운다. 거의 모든 사용자가 한국이라 17시가
+ * 맞지만, 해외에 있으면 그쪽 17시에 울린다. 회차 번호를 문구에 안 넣은 덕에 틀린 말이
  * 되지는 않는다.
  */
 export async function scheduleWeeklyDrawReminder(): Promise<void> {
@@ -99,7 +101,7 @@ export async function scheduleWeeklyDrawReminder(): Promise<void> {
       title: "🎟️ 오늘은 로또 추첨일이에요!",
       // 회차 번호를 적지 않는다 - 반복 예약이라 예약한 순간의 숫자가 그대로 박혀서
       // 다음 주부터 틀린 회차를 말하게 된다.
-      body: "잠시 뒤 당첨번호가 나와요. 결과를 확인해보세요.",
+      body: "판매는 저녁 8시까지, 당첨번호는 8시 45분쯤 나와요.",
       sound: true,
       data: { type: "draw-reminder-weekly" },
     },

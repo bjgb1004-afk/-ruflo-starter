@@ -6,18 +6,26 @@ import { REWARDED_UNIT_ID, shouldGateWithRewardedAd } from "./config";
 // 네이티브 모듈을 파일 맨 위에서 import하지 않는다 - SDK가 없는 빌드에서는 그 한 줄로 앱이
 // 통째로 죽는다(AdBanner.tsx와 같은 이유).
 //
-// 광고를 못 띄운 경우와 유저가 중간에 닫은 경우를 구별하지 않고 둘 다 "unavailable"로 본다.
-// 부르는 쪽은 그때 번호를 한 번 그냥 내준다 - 광고 재고는 유저 잘못이 아니고, 막아도
-// 우리가 벌 돈이 없는데 기능만 고장난 것처럼 보인다.
+// 세 갈래를 구별한다.
+//  - earned      끝까지 봤다
+//  - dismissed   광고는 떴는데 중간에 닫았다. 보상을 주지 않는다
+//  - unavailable 광고를 못 띄웠다(재고 없음·오프라인). 유저 잘못이 아니니 부르는 쪽이 그냥 준다
+// 예전에는 뒤의 둘을 합쳐서, 바로 닫아도 "보여드릴 광고가 없어서"라며 번호를 줬다.
 
-export type RewardedAdResult = "earned" | "unavailable";
+export type RewardedAdResult = "earned" | "dismissed" | "unavailable";
 
-// 광고를 띄우는 데 이보다 오래 걸리면 포기한다. 유저는 버튼을 누르고 기다리는 중이다.
+/** 구글이 공개한 보상형 시험 ID. 내 폰에서 진짜 광고를 보면 부정 트래픽으로 잡힌다. */
+export const REWARDED_TEST_UNIT_ID = "ca-app-pub-3940256099942544/5224354917";
+
+// 광고를 **불러오는 데** 이보다 오래 걸리면 포기한다. 유저는 버튼을 누르고 기다리는 중이다.
+// 광고가 뜬 뒤에는 이 시계를 반드시 멈춘다 - 안 멈추면 30초짜리 광고를 끝까지 봐도 8초에
+// "실패"로 끝나 보상이 사라진다(2026-12-25에 테스트로 확인).
 const LOAD_TIMEOUT_MS = 8_000;
 
-export async function showRewardedAd(): Promise<RewardedAdResult> {
-  const unitId = REWARDED_UNIT_ID;
-  if (!shouldGateWithRewardedAd() || !unitId) return "unavailable";
+/** testUnitId를 주면 광고 스위치와 상관없이 그 ID로 띄운다. 관리자 화면의 시험 버튼만 쓴다. */
+export async function showRewardedAd(testUnitId?: string): Promise<RewardedAdResult> {
+  const unitId = testUnitId ?? (shouldGateWithRewardedAd() ? REWARDED_UNIT_ID : undefined);
+  if (!unitId) return "unavailable";
 
   let mod: typeof import("react-native-google-mobile-ads");
   try {
@@ -46,6 +54,8 @@ export async function showRewardedAd(): Promise<RewardedAdResult> {
     const timer = setTimeout(() => finish("unavailable"), LOAD_TIMEOUT_MS);
 
     ad.addAdEventListener(mod.RewardedAdEventType.LOADED, () => {
+      if (settled) return;
+      clearTimeout(timer);
       ad.show().catch((err: unknown) => {
         reportError(err, "ads:rewarded-show-failed");
         finish("unavailable");
@@ -55,8 +65,9 @@ export async function showRewardedAd(): Promise<RewardedAdResult> {
     ad.addAdEventListener(mod.RewardedAdEventType.EARNED_REWARD, () => {
       earned = true;
     });
-    ad.addAdEventListener(mod.AdEventType.CLOSED, () => finish(earned ? "earned" : "unavailable"));
-    ad.addAdEventListener(mod.AdEventType.ERROR, () => finish("unavailable"));
+    ad.addAdEventListener(mod.AdEventType.CLOSED, () => finish(earned ? "earned" : "dismissed"));
+    // 보상을 이미 받은 뒤의 오류로 보상을 뺏지 않는다.
+    ad.addAdEventListener(mod.AdEventType.ERROR, () => finish(earned ? "earned" : "unavailable"));
 
     ad.load();
   });

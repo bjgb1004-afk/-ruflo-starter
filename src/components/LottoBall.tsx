@@ -27,19 +27,22 @@ function getSizeMultiplier(breakpoint: "small" | "medium" | "large"): number {
   return 1;
 }
 
-const BALL_SIZE_PX: Record<"xs" | "small" | "large", number> = { xs: 22, small: 36, large: 50 };
+export type BallSize = "xs" | "compact" | "small" | "large";
+
+// compact는 보관함 목록용이다. 폭 360짜리 폰에서 small은 여섯 번째 공이 다음 줄로 떨어진다.
+const BALL_SIZE_PX: Record<BallSize, number> = { xs: 22, compact: 28, small: 36, large: 50 };
 
 // 실제 렌더링되는 공 지름(반응형 배율 적용 후) - TicketNumberRow가 안 맞은 번호(평범한
 // 텍스트) 칸 폭을 여기에 맞춰야 공과 텍스트가 같은 줄에서 삐뚤어지지 않는다. 여기 값이
 // 유일한 기준이라 이후 공 크기를 바꿔도 두 컴포넌트가 따로 어긋날 일이 없다.
-export function getBallSizePx(size: "xs" | "small" | "large", breakpoint: "small" | "medium" | "large"): number {
+export function getBallSizePx(size: BallSize, breakpoint: "small" | "medium" | "large"): number {
   return BALL_SIZE_PX[size] * getSizeMultiplier(breakpoint);
 }
 
 interface LottoBallProps {
   number: number;
   isBonus?: boolean;
-  size?: "xs" | "small" | "large";
+  size?: BallSize;
 }
 
 export function LottoBall({ number, isBonus = false, size = "large" }: LottoBallProps) {
@@ -51,6 +54,7 @@ export function LottoBall({ number, isBonus = false, size = "large" }: LottoBall
   const fontSizes = {
     large: 18,
     small: 13,
+    compact: 11,
     xs: 9,
   };
 

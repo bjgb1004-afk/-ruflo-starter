@@ -29,12 +29,23 @@ export function VaultDrawCard({
   tickets,
   draw,
   onDelete,
+  maxGames,
+  onMore,
 }: {
   drawNo: number;
   tickets: MyLottoTicket[];
   draw: DrawSummary | null | undefined;
   onDelete: () => void;
+  /** 이만큼만 보여주고 나머지는 "더 보기"로 넘긴다. 안 주면 전부 보여준다. */
+  maxGames?: number;
+  onMore?: () => void;
 }) {
+  // 잘라서 보여줄 때는 당첨된 게임을 앞에 둔다 - 여섯 번째 게임이 당첨인데 안 보이면 안 된다.
+  const labeled = withGameLabel(tickets);
+  const cut = maxGames !== undefined && labeled.length > maxGames;
+  const shown = cut
+    ? [...labeled].sort((a, b) => Number(b.ticket.rank !== null) - Number(a.ticket.rank !== null)).slice(0, maxGames)
+    : labeled;
   const winningSet = draw ? new Set(draw.winning_numbers) : null;
   const qrUrl = tickets.find((t) => t.qrUrl)?.qrUrl;
   return (
@@ -55,7 +66,7 @@ export function VaultDrawCard({
             <Text style={styles.vaultCardDeleteIcon}>🗑️</Text>
           </Pressable>
         </View>
-        {withGameLabel(tickets).map(({ ticket, label }) => (
+        {shown.map(({ ticket, label }) => (
           <View key={ticket.id} style={styles.vaultCardGame}>
             <Text style={styles.vaultCardGameIndex}>{label}</Text>
             <TicketNumberRow
@@ -76,16 +87,20 @@ export function VaultDrawCard({
               ]}
             >
               <Text style={styles.vaultCardBadgeText}>
-                {ticket.checked ? (ticket.rank ? RANK_LABEL[ticket.rank] : "낙첨") : "추첨 전"}
+                {ticket.checked ? (ticket.rank ? RANK_LABEL[ticket.rank] : "낙첨") : draw ? "확인 중" : "추첨 전"}
               </Text>
             </View>
           </View>
         ))}
+        {cut && (
+          <Pressable style={styles.more} onPress={onMore} accessibilityRole="button">
+            <Text style={styles.moreText}>{labeled.length - shown.length}게임 더 보기 ›</Text>
+          </Pressable>
+        )}
       </View>
       {qrUrl && (
-        // 카드 세로 높이(minHeight:240, 5게임 기준으로 딱 맞춰둔 값)를 추가로 늘리지
-        // 않도록 별도 줄 대신 게임 목록 오른쪽에 세로 중앙 정렬로 붙인다 - 텍스트 줄이
-        // 하나 늘면 카드 목록이 스크롤(드래그)되는 문제가 있었다.
+        // 별도 줄 대신 게임 목록 오른쪽에 세로 중앙 정렬로 붙인다 - 줄이 하나 늘면 카드가
+        // 그만큼 길어진다.
         <Pressable style={styles.vaultCardOfficialLink} onPress={() => WebBrowser.openBrowserAsync(qrUrl)}>
           <Text style={styles.vaultCardOfficialLinkText}>동행복권{"\n"}원본확인</Text>
         </Pressable>
@@ -102,8 +117,9 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     gap: spacing.sm,
     ...cardShadow,
-    minHeight: 240,
   },
+  more: { alignItems: "center", paddingVertical: spacing.xs },
+  moreText: { fontSize: 12, fontWeight: "700", color: colors.primary },
   vaultCardMain: { flex: 1, gap: spacing.md },
   vaultCardHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm },
   vaultCardTitle: { fontSize: 16, fontWeight: "700", color: colors.textPrimary },

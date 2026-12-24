@@ -251,7 +251,7 @@ export function formatThreadPost(
   options: { dateKey?: string; drawNo?: number; installLink?: string } = {},
 ): string {
   const { dateKey, drawNo, installLink } = options;
-  const title = drawNo ? `${drawNo}회 번호대 분석 5게임` : "오늘의 번호대 분석 5게임";
+  const title = `${drawNo ? `${drawNo}회` : "오늘의"} 번호대 분석 ${games.length}게임`;
   const head = [dateKey ? `${title} (${dateKey})` : title, ""];
   const body = games.map((g, i) => `${LETTERS[i]} ${joinNumbers(g.numbers)} | ${g.bandPattern} | 저고 ${g.lowHighRatio}`);
   // 설치 링크는 tail에 둔다 - fitToLimit이 tail은 항상 남기고 게임 줄부터 버리므로,
