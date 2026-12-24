@@ -23,6 +23,7 @@ export default function MoreLayout() {
       <Stack.Screen name="saju" options={{ title: "내 사주 번호" }} />
       <Stack.Screen name="report" options={{ title: "내 번호 리포트" }} />
       <Stack.Screen name="exclude" options={{ title: "번호 제외 뽑기" }} />
+      <Stack.Screen name="machine" options={{ title: "로또 추첨기" }} />
       <Stack.Screen name="spitto" options={{ title: "스피또 현황" }} />
       <Stack.Screen name="favorites" options={{ title: "즐겨찾기" }} />
       <Stack.Screen name="stats" options={{ title: "회차별 당첨현황" }} />

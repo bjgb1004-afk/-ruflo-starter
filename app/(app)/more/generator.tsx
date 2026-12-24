@@ -158,7 +158,7 @@ function BandSection({ drawNo, breakpoint }: { drawNo: number; breakpoint: "smal
   const extra = useGeneratorSession((s) => s.bandExtra[scope] ?? NO_EXTRA);
   const games = useMemo(() => [...daily, ...extra], [daily, extra]);
   const isToday = extra.length === 0;
-  const gate = useDrawGate(BAND_SOURCE, drawNo, DRAW_UNIT);
+  const gate = useDrawGate("generator", BAND_SOURCE, drawNo, DRAW_UNIT);
   const numbers = useMemo(() => games.map((g) => g.numbers), [games]);
   const picks = useGamePicks(numbers);
 
@@ -405,7 +405,7 @@ function RecipeAnalysis({
   const source = mathSource(recipe.id);
   const scope = `${drawNo}|${source}`;
   const extraRounds = useGeneratorSession((s) => s.rounds[scope] ?? 0);
-  const gate = useDrawGate(source, drawNo, DRAW_UNIT);
+  const gate = useDrawGate("generator", source, drawNo, DRAW_UNIT);
 
   const analysis = useMemo(
     () => (draws && draws.length > 0 ? analyzeWithRecipe(recipe, draws, RULE, drawNo) : null),

@@ -68,7 +68,7 @@ export default function SajuScreen() {
   const daily = useSajuDaily();
   // 무료 한 번을 회차(1주일)가 아니라 **날마다** 준다. 번호가 매일 바뀌는 기능이라, 1주일에
   // 한 번이면 이튿날부터는 늘 광고부터 보게 된다.
-  const gate = useDrawGate(`${SAJU_SOURCE}|${dateKey}`, drawNo, "1게임");
+  const gate = useDrawGate("saju", `${SAJU_SOURCE}|${dateKey}`, drawNo, "1게임");
   // 생일을 고치는 중인지. **저장된 생일은 새 생일을 저장할 때만 바뀐다.** 예전에는 버튼을 누르는
   // 순간 생일을 지워서, 그냥 뒤로 나가면 내 사주가 통째로 사라졌다(2026-12-24 실기기 버그).
   const [editing, setEditing] = useState(false);

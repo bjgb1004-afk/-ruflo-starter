@@ -99,9 +99,9 @@ export default function ExcludeScreen() {
   // 조건이 아주 좁아 마지막 뽑기에서 5게임을 못 채웠다. 더 눌러도 나올 게 없다.
   const [ranDry, setRanDry] = useState(false);
   const picks = useGamePicks(games);
-  // 첫 5게임은 늘 공짜다(다른 코너가 열자마자 5게임을 보여주는 것과 같다). 광고 규칙은
-  // 그 다음 "더 뽑기"부터 다른 코너와 똑같이 걸린다.
-  const gate = useDrawGate(EXCLUDE_SOURCE, drawNo, `${GAMES_PER_PICK}게임`);
+  // 첫 5게임은 늘 공짜다(다른 코너가 열자마자 5게임을 보여주는 것과 같다). 광고를 걸면
+  // (REWARDED_PLACES) 그 다음 "더 뽑기"부터 걸린다.
+  const gate = useDrawGate("exclude", EXCLUDE_SOURCE, drawNo, `${GAMES_PER_PICK}게임`);
 
   const pool = useMemo(() => (draws ? buildPool(draws, conditions) : []), [draws, conditions]);
   const filters = useMemo(() => conditionFilters(conditions), [conditions]);

@@ -3,7 +3,7 @@ import { useResponsive } from "@/utils/responsive";
 
 type BallColor = "yellow" | "blue" | "red" | "gray" | "green";
 
-function getBallColor(num: number): BallColor {
+export function getBallColor(num: number): BallColor {
   if (num >= 1 && num <= 10) return "yellow";
   if (num >= 11 && num <= 20) return "blue";
   if (num >= 21 && num <= 30) return "red";
@@ -11,7 +11,7 @@ function getBallColor(num: number): BallColor {
   return "green"; // 41-45
 }
 
-function getBackgroundColor(color: BallColor): string {
+export function getBackgroundColor(color: BallColor): string {
   const colors = {
     yellow: "#FFD100",
     blue: "#1F77D2",

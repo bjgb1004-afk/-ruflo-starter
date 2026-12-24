@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { LottoBall } from "@/components/LottoBall";
 import { colors, spacing, radius, cardShadow } from "@/constants/theme";
+import { DetailGate } from "./DetailGate";
 import { PERIODS, type CompareRow, type GameCheck, type NumberStats } from "../numberStats";
 
 // 내 번호 리포트의 숫자 표들. 세는 일은 numberStats.ts가 끝냈고 여기는 보여주기만 한다.
@@ -18,10 +19,13 @@ const NUMBER_PREVIEW = 10;
 const SMALL_SAMPLE = 10;
 
 export function NumberStatsCards({
+  drawNo,
   stats,
   period,
   onPeriodChange,
 }: {
+  /** 몇 회차 리포트인지. 아래쪽 비교표를 여는 기준이다. */
+  drawNo: number;
   stats: NumberStats;
   period: number;
   onPeriodChange: (period: number) => void;
@@ -61,6 +65,7 @@ export function NumberStatsCards({
 
       <NumbersCard stats={stats} />
 
+      <DetailGate drawNo={drawNo}>
       <Card label="여섯 개를 더한 값">
         <Text style={styles.big}>
           내 평균 {num(stats.sum.mine.average)} <Text style={styles.bigSub}>/ 실제 평균 {num(stats.sum.actualAverage)}</Text>
@@ -107,6 +112,7 @@ export function NumberStatsCards({
       </Card>
 
       <PairsCard stats={stats} />
+      </DetailGate>
     </>
   );
 }

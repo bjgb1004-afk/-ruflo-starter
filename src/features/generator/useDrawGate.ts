@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { Alert } from "react-native";
+import { needsRewardedAd, type RewardedPlace } from "@/features/ads/config";
 import { needsAdForDraw, requestDraw } from "./requestDraw";
 import { useDrawCredits } from "./useDrawCredits";
 
 // "더 뽑기" 버튼 하나의 광고 처리. 생성기·사주·제외 뽑기가 같이 쓴다 - 화면마다 따로 적으면
 // 문구와 규칙이 갈라진다(제외 뽑기에는 광고 규칙이 아예 빠져 있었다).
 
-export function useDrawGate(creditKey: string, drawNo: number, unit: string) {
+export function useDrawGate(place: RewardedPlace, creditKey: string, drawNo: number, unit: string) {
+  const gated = needsRewardedAd(place);
   const credits = useDrawCredits();
   const [drawing, setDrawing] = useState(false);
   const [, rerender] = useState(0);
@@ -20,11 +22,15 @@ export function useDrawGate(creditKey: string, drawNo: number, unit: string) {
     return () => clearTimeout(timer);
   }, [credits.passUntil]);
 
-  const needsAd = needsAdForDraw(credits, creditKey, drawNo);
+  const needsAd = gated && needsAdForDraw(credits, creditKey, drawNo);
 
   const draw = useCallback(
     async (onAllowed: () => void) => {
       if (drawing) return;
+      if (!gated) {
+        onAllowed();
+        return;
+      }
       // 버튼에는 광고 얘기가 없었는데 방금 5분이 끝난 경우. 글자부터 고치고 다시 누르게 한다.
       if (!needsAd && needsAdForDraw(useDrawCredits.getState(), creditKey, drawNo)) {
         rerender((n) => n + 1);
@@ -47,7 +53,7 @@ export function useDrawGate(creditKey: string, drawNo: number, unit: string) {
         setDrawing(false);
       }
     },
-    [drawing, needsAd, creditKey, drawNo, unit],
+    [drawing, gated, needsAd, creditKey, drawNo, unit],
   );
 
   const label = drawing ? "잠시만요…" : `${needsAd ? "광고 보고 " : ""}${unit} 더 뽑기`;

@@ -29,6 +29,7 @@ interface MoreMenuItem {
 const MENU_ITEMS: MoreMenuItem[] = [
   { key: "saju", emoji: "🔮", label: "내 사주 번호", sub: "생일로 오늘의 번호", href: "/more/saju" },
   { key: "report", emoji: "📈", label: "내 번호 리포트", sub: "내 번호 × 회차 통계", href: "/more/report" },
+  { key: "machine", emoji: "🎱", label: "로또 추첨기", sub: "공이 굴러 나오는 번호 뽑기", href: "/more/machine" },
   { key: "generator", emoji: "🎲", label: "천재들의 한수", sub: "번호 자동 생성 · 보관함에 저장", href: "/more/generator" },
   { key: "exclude", emoji: "🚫", label: "번호 제외 뽑기", sub: "싫은 번호 빼고 뽑기", href: "/more/exclude" },
   { key: "ranking", emoji: "🏆", label: "명당 랭킹", sub: "1등 많이 나온 판매점 순위", href: "/ranking" },

@@ -94,7 +94,7 @@ npx eas env:set --name EXPO_PUBLIC_ADMOB_BANNER_UNIT_ID --value "..."   --visibi
 | `EXPO_PUBLIC_ADMOB_BANNER_UNIT_ID` | `ca-app-pub-4850161179932319/5088281854` (진짜, 2026-11-24 다시 넣음) | `ca-app-pub-3940256099942544/6300978111` (구글 시험용) |
 | `EXPO_PUBLIC_ADMOB_REWARDED_UNIT_ID` | `ca-app-pub-4850161179932319/3173399109` (진짜) | `ca-app-pub-3940256099942544/5224354917` (구글 시험용) |
 | `EXPO_PUBLIC_ADS_ENABLED` | **`true`** (2026-11-24 켬 — 배너만) | `false` |
-| `EXPO_PUBLIC_ADS_REWARDED_ENABLED` | 없음(= 꺼짐) | 없음 |
+| `EXPO_PUBLIC_ADS_REWARDED_ENABLED` | **`true`** (2026-12-25 켬 — 사주·리포트) | 없음 |
 
 ### 2026-11-24: 스위치를 둘로 쪼갰다 (배너 / 보상형)
 
@@ -141,7 +141,11 @@ SDK가 아예 없었다**(SDK는 10/2에 package.json에 들어갔다). 광고 �
 
 ### 보상형 광고 규칙 (코드에 들어간 것, 2026-12-25에 고침)
 
-- 다는 곳은 "더 뽑기" 버튼뿐이다: 천재 5명·번호대·내 사주·번호 제외 뽑기.
+- **2026-12-25: 내 사주 번호와 내 번호 리포트 두 곳만 켰다.** 어디에 달지는 `src/features/ads/config.ts`의
+  `REWARDED_PLACES`가 정한다. 생성기·제외 뽑기는 코드가 붙어 있고 `false`라 광고 없이 뽑힌다
+- 리포트는 번호별 성적표까지 공짜, 그 아래 비교표 7개를 광고 한 편으로 연다. 5분이 아니라
+  **그 회차 추첨 때까지** 열려 있다(`useReportUnlock.ts`)
+- 뽑기 쪽은 "더 뽑기" 버튼뿐이다.
   **QR 당첨확인·당첨 결과·보관함 저장·지도에는 달지 않는다** — 앱을 켜는 이유라 막으면 지운다
 - 버튼마다 **한 회차에 한 번은 공짜**. 내 사주만 **날마다** 한 번이다(번호가 매일 바뀐다)
 - 그 뒤엔 광고 한 편 → **5분 동안 모든 버튼 무제한**(`PASS_DURATION_MS`)

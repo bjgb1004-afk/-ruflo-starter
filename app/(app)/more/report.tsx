@@ -92,7 +92,7 @@ export default function ReportScreen() {
       {report && stats && (
         <>
           <LastDrawCard report={report} stats={stats} onOpenVault={() => router.push("/mylotto")} />
-          <NumberStatsCards stats={stats} period={period} onPeriodChange={setPeriod} />
+          <NumberStatsCards drawNo={drawNo} stats={stats} period={period} onPeriodChange={setPeriod} />
           <Pressable
             style={styles.cta}
             onPress={() => router.push("/more/generator")}

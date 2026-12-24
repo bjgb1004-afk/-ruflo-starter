@@ -55,3 +55,16 @@ export const ADS_REWARDED_ENABLED: boolean = Constants.expoConfig?.extra?.adsRew
 export function shouldGateWithRewardedAd(): boolean {
   return ADS_ENABLED && ADS_REWARDED_ENABLED && Boolean(REWARDED_UNIT_ID);
 }
+
+/**
+ * 보상형 광고를 다는 화면. 2026-12-25에 내 사주 번호와 내 번호 리포트 두 곳만 먼저 켰다 -
+ * 나머지는 코드가 붙어 있으니 true로만 바꾸면 된다.
+ * 로또 추첨기는 여기 없다. 한 게임마다 누르는 화면이라 걸면 누를 때마다 광고가 된다.
+ */
+export const REWARDED_PLACES = { saju: true, report: true, generator: false, exclude: false } as const;
+export type RewardedPlace = keyof typeof REWARDED_PLACES;
+
+/** 이 화면에서 보상형 광고를 요구할지. */
+export function needsRewardedAd(place: RewardedPlace): boolean {
+  return REWARDED_PLACES[place] && shouldGateWithRewardedAd();
+}
