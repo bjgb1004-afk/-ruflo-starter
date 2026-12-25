@@ -9,6 +9,8 @@ import { useResponsive, getResponsiveFontSize } from "@/utils/responsive";
 import { upcomingDrawNo } from "@/features/generator/geniusGenerator";
 import { kstDateKey } from "@/features/generator/bandGenerator";
 import { saveGamesToVault } from "@/features/mylotto/saveGames";
+import { needsRewardedAd } from "@/features/ads/config";
+import { useDrawCredits } from "@/features/generator/useDrawCredits";
 import { useDrawGate } from "@/features/generator/useDrawGate";
 import { useGamePicks } from "@/features/generator/useGamePicks";
 import { PickableGame } from "@/features/generator/components/PickableGame";
@@ -21,12 +23,14 @@ import { BirthForm } from "@/features/saju/components/BirthForm";
 import { useBirthProfile } from "@/features/saju/useBirthProfile";
 import { useSajuDaily } from "@/features/saju/useSajuDaily";
 import { DrawOptionsCard } from "@/features/saju/components/DrawOptionsCard";
+import { LockedModeCard } from "@/features/saju/components/LockedModeCard";
 import { LuckyCard } from "@/features/saju/components/LuckyCard";
 import {
   SAJU_MODES,
   birthKeyOf,
   chartOf,
   drawSajuGames,
+  isModeOpen,
   optionsKeyOf,
   type SajuDraw,
   type SajuMode,
@@ -66,15 +70,30 @@ export default function SajuScreen() {
   const birth = useBirthProfile((s) => s.birth);
   const setBirth = useBirthProfile((s) => s.setBirth);
   const daily = useSajuDaily();
-  // 무료 한 번을 회차(1주일)가 아니라 **날마다** 준다. 번호가 매일 바뀌는 기능이라, 1주일에
-  // 한 번이면 이튿날부터는 늘 광고부터 보게 된다.
-  const gate = useDrawGate("saju", `${SAJU_SOURCE}|${dateKey}`, drawNo, "1게임");
+  // 방식마다 날마다 첫 1게임이 공짜라, "한 번 더"의 공짜는 따로 없다(null).
+  const gate = useDrawGate("saju", null, drawNo, "1게임");
   // 생일을 고치는 중인지. **저장된 생일은 새 생일을 저장할 때만 바뀐다.** 예전에는 버튼을 누르는
   // 순간 생일을 지워서, 그냥 뒤로 나가면 내 사주가 통째로 사라졌다(2026-12-24 실기기 버그).
   const [editing, setEditing] = useState(false);
   // 고치는 중의 뒤로가기(폰 버튼·상단 화살표·밀기)는 화면을 나가지 않고 내 사주로 돌아간다.
   usePreventRemove(editing, () => setEditing(false));
   const [mode, setMode] = useState<SajuMode>("today");
+
+  // 방식은 월요일부터 하루에 하나씩 무료로 열린다. 광고를 한 편 보면(더 뽑기든 미리 열기든)
+  // 그날은 전부 열린다. 5분이 끝났다고 다시 잠그면 방금 뽑은 번호가 눈앞에서 사라진다.
+  // 광고가 꺼져 있으면 미리 열 길이 없으니 잠그지 않는다.
+  const passUntil = useDrawCredits((s) => s.passUntil);
+  const { unlockedDay, unlockDay } = daily;
+  // 저장된 값을 다 읽기 전에 쓰면 오늘 뽑은 횟수를 빈 값으로 덮어쓴다.
+  const hydrated = useHydrated(useSajuDaily);
+  useEffect(() => {
+    if (hydrated && Date.now() < passUntil && unlockedDay !== dateKey) unlockDay(dateKey);
+  }, [hydrated, passUntil, unlockedDay, unlockDay, dateKey]);
+  // 띄울 광고가 없어서 이번만 그냥 연 방식들. 화면을 나가면 잊는다.
+  const [openedForNow, setOpenedForNow] = useState<SajuMode[]>([]);
+  const isLocked = (m: SajuMode) =>
+    needsRewardedAd("saju") && unlockedDay !== dateKey && !isModeOpen(m, dateKey) && !openedForNow.includes(m);
+  const locked = isLocked(mode);
   const [include, setInclude] = useState<number[]>([]);
   const [exclude, setExclude] = useState<number[]>([]);
 
@@ -97,13 +116,12 @@ export default function SajuScreen() {
   // 오늘 뽑은 조합 전부(0번째부터 nth번째까지). 다시 뽑아도 앞의 것이 사라지지 않는다 -
   // 다른 코너와 같은 동작이고, 저장할 때 한꺼번에 넣을 수 있다.
   const draws: SajuDraw[] = useMemo(() => {
-    if (!chart) return [];
+    if (!chart || locked) return [];
     return drawSajuGames(chart, dateKey, birthKey, nth + 1, options);
-  }, [chart, dateKey, birthKey, nth, options]);
+  }, [chart, locked, dateKey, birthKey, nth, options]);
 
   // 성적표 집계. 늘어난 만큼만 보낸다 - 앱을 다시 열어도 같은 번호를 또 세지 않는다
   // (저장소가 "오늘 몇 개까지 보냈는지"를 폰에 기억한다).
-  const hydrated = useHydrated(useSajuDaily);
   useEffect(() => {
     if (!hydrated || draws.length === 0) return;
     const fresh = useSajuDaily.getState().markRecorded(scopeKey, draws.length);
@@ -166,22 +184,32 @@ export default function SajuScreen() {
           <DrawOptionsCard
             mode={mode}
             onModeChange={setMode}
+            isLocked={isLocked}
             include={include}
             onIncludeChange={setInclude}
             exclude={exclude}
             onExcludeChange={setExclude}
           />
-          <SajuResult
-            draws={draws}
-            modeLabel={modeLabel}
-            drawNo={drawNo}
-            picks={picks}
-            drawing={gate.drawing}
-            drawLabel={gate.label}
-            onDraw={() => gate.draw(() => useSajuDaily.getState().redraw(scopeKey))}
-            onSave={save}
-            onShare={share}
-          />
+          {locked ? (
+            <LockedModeCard
+              mode={mode}
+              drawNo={drawNo}
+              onOpenForNow={() => setOpenedForNow((prev) => [...prev, mode])}
+            />
+          ) : (
+            <SajuResult
+              draws={draws}
+              modeLabel={modeLabel}
+              drawNo={drawNo}
+              picks={picks}
+              drawing={gate.drawing}
+              drawLabel={gate.label}
+              drawNote={gate.needsAd ? "광고 한 편이면 5분 동안 5가지 모두 마음껏 뽑아요." : undefined}
+              onDraw={() => gate.draw(() => useSajuDaily.getState().redraw(scopeKey))}
+              onSave={save}
+              onShare={share}
+            />
+          )}
           <LuckyCard
             chart={chart}
             profile={profile}
@@ -270,6 +298,7 @@ function SajuResult({
   picks,
   drawing,
   drawLabel,
+  drawNote,
   onDraw,
   onSave,
   onShare,
@@ -280,6 +309,7 @@ function SajuResult({
   picks: ReturnType<typeof useGamePicks>;
   drawing: boolean;
   drawLabel: string;
+  drawNote?: string;
   onDraw: () => void;
   onSave: () => void;
   onShare: () => void;
@@ -328,6 +358,7 @@ function SajuResult({
         drawn={draws.length}
         drawing={drawing}
         drawLabel={drawLabel}
+        drawNote={drawNote}
         onDraw={onDraw}
         onSave={onSave}
         onShare={onShare}

@@ -66,6 +66,22 @@ export const SAJU_MODES: readonly { id: SajuMode; label: string; sub: string }[]
   { id: "luck", label: "올해 운", sub: "지금 대운과 올해 세운의 기운" },
 ];
 
+/** 그 방식이 무료로 열리는 요일. SAJU_MODES 순서대로 월요일부터 하루에 하나씩이다. */
+const OPEN_WEEKDAYS = ["월요일", "화요일", "수요일", "목요일", "금요일"] as const;
+
+export function openWeekdayOf(mode: SajuMode): string {
+  return OPEN_WEEKDAYS[SAJU_MODES.findIndex((m) => m.id === mode)];
+}
+
+/**
+ * 그날 무료로 열려 있는 방식인지. 월요일에 하나로 시작해 하루에 하나씩 늘고, 금요일부터
+ * 일요일까지는 전부 열려 있다. 월요일에 다시 하나로 돌아간다(2026-12-25).
+ */
+export function isModeOpen(mode: SajuMode, dateKey: string): boolean {
+  const weekday = new Date(`${dateKey}T00:00:00Z`).getUTCDay() || 7; // 월=1 … 일=7
+  return SAJU_MODES.findIndex((m) => m.id === mode) < weekday;
+}
+
 export interface SajuOptions {
   mode?: SajuMode;
   /** 꼭 넣을 번호. */

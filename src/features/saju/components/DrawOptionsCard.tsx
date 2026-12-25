@@ -13,6 +13,7 @@ type Panel = "include" | "exclude";
 export function DrawOptionsCard({
   mode,
   onModeChange,
+  isLocked,
   include,
   onIncludeChange,
   exclude,
@@ -20,6 +21,8 @@ export function DrawOptionsCard({
 }: {
   mode: SajuMode;
   onModeChange: (mode: SajuMode) => void;
+  /** 아직 안 열린 방식인지. 잠겨 있어도 눌러서 언제 열리는지 볼 수 있다. */
+  isLocked: (mode: SajuMode) => boolean;
   include: number[];
   onIncludeChange: (numbers: number[]) => void;
   exclude: number[];
@@ -43,10 +46,18 @@ export function DrawOptionsCard({
       <Text style={styles.label}>어떤 기운으로 뽑을까요</Text>
       <View style={styles.chipRow}>
         {SAJU_MODES.map((m) => (
-          <Chip key={m.id} label={m.label} on={m.id === mode} onPress={() => onModeChange(m.id)} />
+          <Chip
+            key={m.id}
+            label={isLocked(m.id) ? `🔒 ${m.label}` : m.label}
+            on={m.id === mode} 
+            onPress={() => onModeChange(m.id)}
+          />
         ))}
       </View>
       <Text style={styles.note}>{SAJU_MODES.find((m) => m.id === mode)!.sub}</Text>
+      {SAJU_MODES.some((m) => isLocked(m.id)) && (
+        <Text style={styles.note}>월요일부터 하루에 하나씩 무료로 열려요. 금요일이면 5가지가 다 열려요.</Text>
+      )}
 
       <Text style={[styles.label, styles.next]}>넣고 뺄 번호</Text>
       <View style={styles.chipRow}>

@@ -17,6 +17,7 @@ export function GeneratorActions({
   drawn,
   drawing,
   drawLabel,
+  drawNote,
   onDraw,
   onSave,
   onShare,
@@ -27,6 +28,8 @@ export function GeneratorActions({
   drawn: number;
   drawing: boolean;
   drawLabel: string;
+  /** 뽑기 버튼에 딸린 설명. 광고를 보면 무엇을 받는지 누르기 전에 알린다. */
+  drawNote?: string;
   onDraw: () => void;
   onSave: () => void;
   onShare: () => void;
@@ -84,6 +87,7 @@ export function GeneratorActions({
           </View>
         </>
       )}
+      {drawNote && <Text style={styles.drawNote}>{drawNote}</Text>}
       {/* 누를 이유를 누르기 전에 보여준다. 전에는 저장을 누른 뒤에야 알럿으로 알려줬다. */}
       <Text style={styles.saveHint}>
         {drawn > 1 && pickedCount === 0 ? "마음에 드는 게임을 누르면 그것만 저장해요.\n" : ""}
@@ -113,5 +117,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   secondaryButtonText: { fontSize: 14, fontWeight: "700", color: colors.primary },
+  drawNote: { fontSize: 13, lineHeight: 19, fontWeight: "600", color: colors.textPrimary, textAlign: "center" },
   saveHint: { fontSize: 12, lineHeight: 18, color: colors.textSecondary, textAlign: "center" },
 });

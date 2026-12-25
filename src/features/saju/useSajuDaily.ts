@@ -43,6 +43,9 @@ export interface SajuDailyState {
    * "시간을 넣고 다시 했는데 바로 번호 2개가 나온다").
    */
   scopes: Record<string, Scope>;
+  /** 광고를 보고 아직 안 열린 방식까지 미리 연 날짜(KST). 그날이 지나면 다시 잠긴다. */
+  unlockedDay: string;
+  unlockDay: (dateKey: string) => void;
   /** 지금 상태를 읽는다. 처음 보는 열쇠면 처음 값을 준다. */
   today: (scopeKey: string) => Scope;
   /** 다시 뽑기. 회수를 하나 올리고 올라간 값을 준다. */
@@ -64,6 +67,8 @@ export const useSajuDaily = create<SajuDailyState>()(
   persist(
     (set, get) => ({
       scopes: {},
+      unlockedDay: "",
+      unlockDay: (dateKey) => set({ unlockedDay: dateKey }),
 
       today: (scopeKey) => get().scopes[scopeKey] ?? EMPTY,
 
@@ -94,7 +99,7 @@ export const useSajuDaily = create<SajuDailyState>()(
       // 옛 값은 버린다 - 잃는 건 "오늘 몇 번 뽑았나"뿐이다.
       version: 3,
       migrate: () => ({ scopes: {} }) as unknown as SajuDailyState,
-      partialize: (s) => ({ scopes: s.scopes }) as SajuDailyState,
+      partialize: (s) => ({ scopes: s.scopes, unlockedDay: s.unlockedDay }) as SajuDailyState,
     },
   ),
 );

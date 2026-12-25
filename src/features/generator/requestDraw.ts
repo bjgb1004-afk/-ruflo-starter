@@ -23,12 +23,13 @@ export type DrawPermission =
   // 광고를 끝까지 안 보고 닫았다 - 뽑지 않는다
   | "dismissed";
 
-export async function requestDraw(key: string, drawNo: number): Promise<DrawPermission> {
+/** key가 null이면 공짜 한 번이 없는 버튼이다(내 사주 - 방식마다 첫 게임이 이미 공짜다). */
+export async function requestDraw(key: string | null, drawNo: number): Promise<DrawPermission> {
   if (!shouldGateWithRewardedAd()) return "ads-off";
 
   const credits = useDrawCredits.getState();
   if (credits.hasPass()) return "pass";
-  if (credits.spendFree(key, drawNo)) return "free";
+  if (key !== null && credits.spendFree(key, drawNo)) return "free";
 
   const result = await showRewardedAd();
   if (result === "earned") {
@@ -42,8 +43,8 @@ export async function requestDraw(key: string, drawNo: number): Promise<DrawPerm
  * 그 버튼을 누르면 광고를 보게 되는지. 버튼 문구를 미리 바꾸는 데만 쓴다 -
  * 누르기 전에 광고가 나올 걸 알려주는 게 유저에게도, AdMob 정책에도 맞다.
  */
-export function needsAdForDraw(state: DrawCreditsState, key: string, drawNo: number): boolean {
+export function needsAdForDraw(state: DrawCreditsState, key: string | null, drawNo: number): boolean {
   if (!shouldGateWithRewardedAd()) return false;
   if (Date.now() < state.passUntil) return false;
-  return !hasFreeDraw(state, key, drawNo);
+  return key === null || !hasFreeDraw(state, key, drawNo);
 }

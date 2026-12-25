@@ -61,6 +61,14 @@ it("광고를 중간에 닫으면 주지 않고 5분도 열지 않는다", async
   expect(useDrawCredits.getState().passUntil).toBe(0);
 });
 
+it("열쇠가 없는 버튼(내 사주)은 공짜 없이 바로 광고다", async () => {
+  expect(needsAdForDraw(useDrawCredits.getState(), null, DRAW)).toBe(true);
+  mockShow.mockResolvedValue("earned");
+  expect(await requestDraw(null, DRAW)).toBe("rewarded");
+  expect(useDrawCredits.getState().usedFree).toEqual([]);
+  expect(needsAdForDraw(useDrawCredits.getState(), null, DRAW)).toBe(false);
+});
+
 it("패스가 끝나면 다시 광고를 요구한다", async () => {
   await requestDraw("gauss", DRAW);
   useDrawCredits.setState({ passUntil: Date.now() - 1 });

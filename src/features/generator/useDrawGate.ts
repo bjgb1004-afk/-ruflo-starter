@@ -7,7 +7,7 @@ import { useDrawCredits } from "./useDrawCredits";
 // "더 뽑기" 버튼 하나의 광고 처리. 생성기·사주·제외 뽑기가 같이 쓴다 - 화면마다 따로 적으면
 // 문구와 규칙이 갈라진다(제외 뽑기에는 광고 규칙이 아예 빠져 있었다).
 
-export function useDrawGate(place: RewardedPlace, creditKey: string, drawNo: number, unit: string) {
+export function useDrawGate(place: RewardedPlace, creditKey: string | null, drawNo: number, unit: string) {
   const gated = needsRewardedAd(place);
   const credits = useDrawCredits();
   const [drawing, setDrawing] = useState(false);
@@ -57,5 +57,5 @@ export function useDrawGate(place: RewardedPlace, creditKey: string, drawNo: num
   );
 
   const label = drawing ? "잠시만요…" : `${needsAd ? "광고 보고 " : ""}${unit} 더 뽑기`;
-  return { drawing, label, draw };
+  return { drawing, label, draw, needsAd };
 }
