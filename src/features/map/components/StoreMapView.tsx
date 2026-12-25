@@ -1,11 +1,12 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
-import MapView, { Marker, Polygon, type Region } from "react-native-maps";
+import MapView, { Marker, type Region } from "react-native-maps";
 import ClusteredMapView from "react-native-map-clustering";
 import * as Location from "expo-location";
 import { reportError } from "@/lib/errorLog";
 import type { NearbyStoreRow } from "@/types/database.types";
 import { colors, radius } from "@/constants/theme";
+import { Compass } from "./Compass";
 
 // 구글맵 SDK가 기본으로 깔아주는 편의점/식당 등 POI 아이콘을 숨긴다. 이 아이콘들을 누르면
 // 우리 앱과 무관하게 구글맵 자체의 "앱으로 열기" 동작이 발생해 "Google 지도가 설치되어
@@ -30,8 +31,8 @@ interface Props {
   topRecommendRanks?: Map<string, 1 | 2 | 3>;
   favoriteIds?: Set<string>;
   newWinnerIds?: Set<string>;
-  /** 옅게 칠할 영역(내 사주의 좋은 방향). */
-  highlight?: { latitude: number; longitude: number }[] | null;
+  /** 나침반에서 붉게 칠할 방향("북쪽" 등). 내 사주에서 들어왔을 때만 온다. */
+  luckyDirection?: string;
 }
 
 type MarkerBadge = { type: "rank"; rank: 1 | 2 | 3 } | { type: "new" } | { type: "favorite" } | { type: "default" };
@@ -41,6 +42,48 @@ const RANK_BADGE_COLOR: Record<1 | 2 | 3, string> = {
   2: colors.silver,
   3: colors.bronze,
 };
+
+/**
+ * 마커 그림이 다 그려질 때까지만 true. 처음부터 false면 그리기 전에 사진이 찍혀 "빈 마커"로
+ * 굳는다 - 순위 배지 말고는 판매점이 하나도 안 보이던 원인이다(2026-12-26 실기기 확인).
+ * 계속 true로 두면 마커마다 쉬지 않고 다시 그려 느려지므로 잠깐 뒤에 끈다.
+ */
+function useTracksUntilDrawn(): boolean {
+  const [tracks, setTracks] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setTracks(false), 1000);
+    return () => clearTimeout(timer);
+  }, []);
+  return tracks;
+}
+
+interface ClusterProps {
+  geometry: { coordinates: [number, number] };
+  properties: { point_count: number };
+  onPress: () => void;
+}
+
+/** 몰려 있는 판매점을 묶은 숫자 동그라미. 라이브러리 기본 것은 위 함정에 걸려 안 보인다. */
+function ClusterPin({ geometry, properties, onPress }: ClusterProps) {
+  const tracks = useTracksUntilDrawn();
+  return (
+    <Marker
+      coordinate={{ latitude: geometry.coordinates[1], longitude: geometry.coordinates[0] }}
+      anchor={{ x: 0.5, y: 0.5 }}
+      zIndex={5}
+      onPress={onPress}
+      tracksViewChanges={tracks}
+    >
+      <View style={styles.cluster}>
+        <Text style={styles.clusterText}>{properties.point_count}</Text>
+      </View>
+    </Marker>
+  );
+}
+
+const renderCluster = (cluster: ClusterProps & { id: number }) => (
+  <ClusterPin key={`cluster-${cluster.id}-${cluster.properties.point_count}`} {...cluster} />
+);
 
 const StoreMarker = memo(function StoreMarker({
   store,
@@ -53,6 +96,7 @@ const StoreMarker = memo(function StoreMarker({
 }) {
   // 마커를 누르면 바로 상세페이지로 이동한다 (한 단계 축약).
   const handleMarkerPress = useCallback(() => onPress?.(store.store_id), [onPress, store.store_id]);
+  const tracks = useTracksUntilDrawn();
   const pin =
     badge.type === "rank" ? (
       <View style={[styles.pinRank, { backgroundColor: RANK_BADGE_COLOR[badge.rank] }]}>
@@ -87,7 +131,7 @@ const StoreMarker = memo(function StoreMarker({
       // cluster={false}로 클러스터링에서 제외해도 배지가 안 보인다는 재현 보고를 받고 나서
       // 이 케이스일 가능성이 높다고 판단 - 순위 배지는 화면에 최대 3개뿐이라 계속 다시
       // 그려도(true) 성능 부담이 없어, 이 배지에 한해서만 예외적으로 켜둔다.
-      tracksViewChanges={badge.type === "rank"}
+      tracksViewChanges={badge.type === "rank" || tracks}
       // react-native-map-clustering은 기본적으로 모든 Marker를 클러스터링 대상으로 삼아,
       // 주변에 매장이 몰려있으면 1/2/3등 배지 마커까지 숫자 뭉치(cluster) 안에 흡수되어
       // 화면에서 사라져버린다("코드는 있는데 지도엔 안 보임"의 원인). 순위 배지는 사용자가
@@ -114,7 +158,7 @@ export const StoreMapView = memo(function StoreMapView({
   topRecommendRanks,
   favoriteIds,
   newWinnerIds,
-  highlight,
+  luckyDirection,
 }: Props) {
   const mapRef = useRef<MapView>(null);
 
@@ -246,47 +290,60 @@ export const StoreMapView = memo(function StoreMapView({
     [],
   );
 
+  // 지도를 돌린 각도. 나침반이 같이 돌아야 진짜 북쪽을 가리킨다.
+  const [heading, setHeading] = useState(0);
+  const handleRegionChangeComplete = useCallback(
+    (region: Region) => {
+      onRegionChangeComplete?.(region);
+      mapRef.current
+        ?.getCamera()
+        .then((camera) => isMountedRef.current && setHeading(camera.heading))
+        .catch(() => {});
+    },
+    [onRegionChangeComplete],
+  );
+  const faceNorth = useCallback(() => mapRef.current?.animateCamera({ heading: 0 }, { duration: 300 }), []);
+
+  // 나침반이 도는 것만으로 마커 묶음을 다시 계산하지 않게 따로 기억해 둔다.
+  const markers = useMemo(
+    () =>
+      stores.map((store) => {
+        const rank = topRecommendRanks?.get(store.store_id);
+        const badge: MarkerBadge = rank
+          ? { type: "rank", rank }
+          : newWinnerIds?.has(store.store_id)
+            ? { type: "new" }
+            : favoriteIds?.has(store.store_id)
+              ? { type: "favorite" }
+              : { type: "default" };
+        // key에 store_id만 쓰면, 지도를 이동해 top3(rank)에 들고 나는 매장의 배지 타입이
+        // 바뀌어도 React가 같은 마커를 "업데이트"로 재사용한다 - 그러면 그 네이티브 마커 뷰가
+        // tracksViewChanges 켜짐/꺼짐 전환 도중의 스냅샷(빈 사각형)에 굳어버릴 수 있다(위
+        // tracksViewChanges 주석의 함정과 같은 원인, 다른 트리거). 배지가 바뀌면 마커를 아예
+        // 새로 마운트시켜 네이티브 뷰를 새로 만들게 하면 이 경합 자체가 생기지 않는다.
+        const badgeKey = badge.type === "rank" ? `rank-${badge.rank}` : badge.type;
+        return <StoreMarker key={`${store.store_id}-${badgeKey}`} store={store} onPress={onPressStore} badge={badge} />;
+      }),
+    [stores, topRecommendRanks, newWinnerIds, favoriteIds, onPressStore],
+  );
   return (
     <View style={styles.container}>
       <ClusteredMapView
         ref={mapRef}
         style={styles.map}
         initialRegion={initialRegion}
-        onRegionChangeComplete={onRegionChangeComplete}
+        onRegionChangeComplete={handleRegionChangeComplete}
         customMapStyle={MAP_STYLE}
         showsUserLocation
         showsMyLocationButton={false}
+        showsCompass={false}
         radius={60}
         minPoints={3}
-        clusterColor={colors.seal}
-        clusterTextColor="#fff"
+        renderCluster={renderCluster}
       >
-        {highlight && (
-          <Polygon
-            coordinates={highlight}
-            fillColor="rgba(236, 25, 42, 0.14)"
-            strokeColor="rgba(236, 25, 42, 0.55)"
-            strokeWidth={2}
-          />
-        )}
-        {stores.map((store) => {
-          const rank = topRecommendRanks?.get(store.store_id);
-          const badge: MarkerBadge = rank
-            ? { type: "rank", rank }
-            : newWinnerIds?.has(store.store_id)
-              ? { type: "new" }
-              : favoriteIds?.has(store.store_id)
-                ? { type: "favorite" }
-                : { type: "default" };
-          // key에 store_id만 쓰면, 지도를 이동해 top3(rank)에 들고 나는 매장의 배지 타입이
-          // 바뀌어도 React가 같은 마커를 "업데이트"로 재사용한다 - 그러면 그 네이티브 마커 뷰가
-          // tracksViewChanges 켜짐/꺼짐 전환 도중의 스냅샷(빈 사각형)에 굳어버릴 수 있다(위
-          // tracksViewChanges 주석의 함정과 같은 원인, 다른 트리거). 배지가 바뀌면 마커를 아예
-          // 새로 마운트시켜 네이티브 뷰를 새로 만들게 하면 이 경합 자체가 생기지 않는다.
-          const badgeKey = badge.type === "rank" ? `rank-${badge.rank}` : badge.type;
-          return <StoreMarker key={`${store.store_id}-${badgeKey}`} store={store} onPress={onPressStore} badge={badge} />;
-        })}
+        {markers}
       </ClusteredMapView>
+      <Compass heading={heading} highlight={luckyDirection} onPress={faceNorth} />
       <Pressable
         style={styles.locationButton}
         onPress={handleToggleTracking}
@@ -367,6 +424,18 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   pinFavoriteText: { fontSize: 13 },
+  cluster: {
+    minWidth: 34,
+    height: 34,
+    paddingHorizontal: 6,
+    borderRadius: 17,
+    borderWidth: 2,
+    borderColor: "#fff",
+    backgroundColor: colors.seal,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  clusterText: { color: "#fff", fontWeight: "800", fontSize: 13 },
   pinDefault: {
     width: 14,
     height: 14,

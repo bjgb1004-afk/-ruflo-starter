@@ -5,7 +5,6 @@ import { useQuery } from "@tanstack/react-query";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useCurrentLocation } from "@/hooks/useCurrentLocation";
 import { useNearbyStores } from "@/features/map/hooks/useNearbyStores";
-import { directionSector } from "@/features/map/directionSector";
 import { StoreMapView } from "@/features/map/components/StoreMapView";
 import { TopStoresCarousel } from "@/features/map/components/TopStoresCarousel";
 import { searchStores, type StoreSearchResult } from "@/features/stores/api/storesApi";
@@ -28,7 +27,7 @@ const SearchResultRow = ({ item, onPress }: { item: StoreSearchResult; onPress: 
 export default function MapScreen() {
   const router = useRouter();
   const { breakpoint } = useResponsive();
-  // 내 사주 번호에서 들어오면 좋은 방향이 같이 온다. 부채꼴로 칠해 어느 쪽인지 보여준다.
+  // 내 사주 번호에서 들어오면 좋은 방향이 같이 온다. 나침반에서 그 글자를 칠한다.
   const { direction } = useLocalSearchParams<{ direction?: string }>();
   const [hideDirection, setHideDirection] = useState(false);
   const [showLocationPermissionGuide, setShowLocationPermissionGuide] = useState(false);
@@ -210,11 +209,6 @@ export default function MapScreen() {
   );
 
   const luckyDirection = hideDirection ? undefined : direction;
-  // 내 위치를 모르면 칠하지 않는다. 서울시청에서 본 북쪽은 그 사람의 북쪽이 아니다.
-  const sector = useMemo(
-    () => (location && luckyDirection ? directionSector(location.coords, luckyDirection, DEFAULT_SEARCH_RADIUS_M) : null),
-    [location, luckyDirection],
-  );
 
   const handlePressStore = useCallback(
     (storeId: string) => {
@@ -349,11 +343,9 @@ export default function MapScreen() {
       {!isSearchMode && luckyDirection && (
         <View style={styles.directionBar}>
           <Text style={styles.directionText}>
-            {sector
-              ? `🧭 좋은 방향은 ${luckyDirection}이에요. 내 위치에서 붉게 칠한 쪽이에요.`
-              : luckyDirection === "중앙"
-                ? "🧭 좋은 방향이 중앙이라, 지금 있는 곳 가까이가 좋아요."
-                : `🧭 좋은 방향은 ${luckyDirection}이에요. 위치를 허용하면 지도에 칠해 드려요.`}
+            {luckyDirection === "중앙"
+              ? "좋은 방향이 중앙이라, 지금 있는 곳 가까이가 좋아요."
+              : `좋은 방향은 ${luckyDirection}이에요. 나침반의 빨간 글자 쪽이에요.`}
           </Text>
           <Pressable onPress={() => setHideDirection(true)} hitSlop={12} accessibilityRole="button" accessibilityLabel="방향 표시 닫기">
             <Text style={styles.clearButtonText}>✕</Text>
@@ -388,7 +380,7 @@ export default function MapScreen() {
             topRecommendRanks={topRecommendRanks}
             favoriteIds={favoriteIdSet}
             newWinnerIds={newWinnerIdSet}
-            highlight={sector}
+            luckyDirection={luckyDirection}
           />
           <TopStoresCarousel stores={sortedStores} onPressStore={handlePressStore} />
         </View>

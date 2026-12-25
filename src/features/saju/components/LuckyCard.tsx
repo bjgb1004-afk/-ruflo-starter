@@ -26,7 +26,7 @@ export function LuckyCard({
   dateKey: string;
   /** 지금 살 수 있는 회차. */
   drawNo: number;
-  /** 지도에 칠할 좋은 방향을 넘긴다. */
+  /** 지도 나침반에 표시할 좋은 방향을 넘긴다. */
   onOpenMap: (direction: string) => void;
 }) {
   const days = useMemo(() => {
@@ -80,7 +80,7 @@ export function LuckyCard({
       </View>
 
       <Pressable style={styles.map} onPress={() => onOpenMap(lucky.direction)} accessibilityRole="button">
-        <Text style={styles.mapText}>{lucky.direction === "중앙" ? "지도에서 판매점 보기" : `지도에서 ${lucky.direction} 판매점 보기`}</Text>
+        <Text style={styles.mapText}>{lucky.direction === "중앙" ? "지도에서 판매점 보기" : `지도에서 ${lucky.direction} 보기`}</Text>
       </Pressable>
     </View>
   );
