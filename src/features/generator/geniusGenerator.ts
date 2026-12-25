@@ -65,7 +65,7 @@ export const GAMES_PER_SET = 5;
 
 // drawReminders.ts의 FIRST_DRAW_MS와 같은 값. 그 파일은 expo-notifications를 import하므로
 // 이 모듈을 테스트에서 가볍게 쓰려고 여기 따로 둔다.
-const FIRST_DRAW_MS = Date.parse("2002-12-07T20:45:00+09:00");
+export const FIRST_DRAW_MS = Date.parse("2002-12-07T20:45:00+09:00");
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 

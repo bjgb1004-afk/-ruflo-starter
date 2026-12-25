@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, View } from "react-native";
 import { Stack, usePathname } from "expo-router";
 import { SystemBars } from "react-native-edge-to-edge";
@@ -36,6 +36,8 @@ import { scheduleSpittoWeeklyReminder } from "@/features/spitto/weeklyReminder";
 import { scheduleRankingWeeklyReminder } from "@/features/stores/rankingWeeklyReminder";
 import { scheduleReportWeeklyReminder } from "@/features/report/reportReminder";
 import { AdBanner } from "@/features/ads/AdBanner";
+import { LaunchGate } from "@/features/launch/LaunchGate";
+import { skipGateOnce } from "@/features/launch/gateRules";
 import { UpdateGate } from "@/features/appUpdate/components/UpdateGate";
 import { UpdatePopup } from "@/features/notices/components/UpdatePopup";
 import { FirstSaveNotificationPrompt } from "@/features/notifications/components/FirstSaveNotificationPrompt";
@@ -96,6 +98,10 @@ export default function RootLayout() {
   // 알림을 눌러서 들어왔으면 그 알림이 가리키는 화면으로 보낸다. 2026-12 전까지는
   // 이 처리가 없어서 어떤 알림을 눌러도 마지막 화면이 그대로 열릴 뿐이었다.
   useNotificationRouting();
+
+  // 대문에 가려진 채로 배너가 뜨면 아무도 못 보는 노출이 된다 - 대문이 걷힌 뒤에 그린다.
+  const [gateDone, setGateDone] = useState(false);
+  const handleGateDone = useCallback(() => setGateDone(true), []);
 
   const [fontsLoaded] = useFonts({
     SpaceGrotesk_400Regular,
@@ -165,7 +171,10 @@ export default function RootLayout() {
         if (!isAvailable) return;
         await Updates.fetchUpdateAsync();
         downloaded = true;
-        if (canReloadAfterDownload(Date.now() - launchedAt, pathnameRef.current)) await Updates.reloadAsync();
+        if (canReloadAfterDownload(Date.now() - launchedAt, pathnameRef.current)) {
+          await skipGateOnce();
+          await Updates.reloadAsync();
+        }
       } catch (err) {
         reportError(err, "ota-update-check");
       }
@@ -178,7 +187,9 @@ export default function RootLayout() {
         const awayMs = Date.now() - leftAt;
         leftAt = null;
         if (downloaded && canReloadOnReturn(awayMs)) {
-          Updates.reloadAsync().catch((err) => reportError(err, "ota-update-reload"));
+          skipGateOnce()
+            .then(() => Updates.reloadAsync())
+            .catch((err) => reportError(err, "ota-update-reload"));
         }
       }
     });
@@ -239,61 +250,64 @@ export default function RootLayout() {
 
   // 숫자 전용 폰트가 준비되기 전에 화면이 먼저 그려지면 순위/점수 숫자가
   // 시스템 폰트로 한 번 렌더링됐다가 폰트로 바뀌면서 깜빡이므로, 로딩 완료까지 대기한다.
-  if (!fontsLoaded) {
-    return <View style={{ flex: 1, backgroundColor: colors.background }} />;
-  }
-
+  // 그동안은 대문이 닫힌 채로 덮고 있다. 대문이 앱 화면과 같은 자리(형제)에 있어야 폰트가
+  // 준비돼 화면이 바뀌어도 대문이 처음부터 다시 그려지지 않는다.
   return (
-    <SafeAreaProvider>
-      <PersistQueryClientProvider
-        client={queryClient}
-        persistOptions={{ persister: asyncStoragePersister, maxAge: 24 * 60 * 60 * 1000 }}
-      >
-        {/* expo-status-bar는 Android 15 엣지투엣지에서 배경/아이콘 색 제어가 조용히
-            무시되어(StatusBar.setBackgroundColor 등 deprecated API 사용) 흰 배경에 흰
-            아이콘이 겹쳐 상태표시줄이 안 보이는 문제가 실기기에서 확인됐다 - 엣지투엣지를
-            제대로 지원하는 react-native-edge-to-edge의 SystemBars로 교체. 배경이 대체로
-            밝은 종이색이라 dark(짙은 아이콘)로 고정한다. */}
-        <SystemBars style="dark" />
-        <View style={{ flex: 1 }}>
-          <Stack>
-            <Stack.Screen name="(app)" options={{ headerShown: false }} />
-            {/* 홈 버튼으로 들어오는 화면이라 헤더(=뒤로가기 화살표)를 띄운다. 탭이었을 때는
-                첫 화면이라 돌아갈 곳이 없어 헤더를 숨겼는데, 지금 숨기면 눈에 보이는
-                나가는 길이 안드로이드 하드웨어 버튼뿐이다. 색은 다른 화면 헤더와 같은
-                종이색이다 - 바로 아래 당첨번호 띠가 먹색이라 거기에 맞추고 싶어지지만,
-                그러면 이 화면만 검은 헤더가 되고 짙은 상태표시줄 아이콘이 안 보인다. */}
-            <Stack.Screen
-              name="scan"
-              options={{
-                title: "QR 당첨확인",
-                headerStyle: { backgroundColor: colors.background },
-                headerTintColor: colors.textPrimary,
-                headerTitleStyle: { fontWeight: "800" },
-                headerShadowVisible: false,
-              }}
-            />
-            <Stack.Screen name="store/[id]" options={{ title: "판매점 상세" }} />
-            <Stack.Screen name="draw/[drawNo]" options={{ title: "회차 배출업소" }} />
-            <Stack.Screen name="mylotto" options={{ title: "내 복권 보관함" }} />
-            <Stack.Screen name="ticket-entry" options={{ title: "번호 직접 입력" }} />
-            <Stack.Screen name="replay" options={{ title: "놓친 당첨금" }} />
-            <Stack.Screen name="admin" options={{ title: "관리자" }} />
-          </Stack>
-        </View>
-        {authReady && !AD_FREE_PATHS.has(pathname) && <AdBanner safeBottom testAd={isAdmin} />}
-        {/* 구버전 껍데기에 갇힌 앱에만 뜨는 "스토어에서 업데이트" 전체화면. 서버에
-            해당 런타임 표식이 등록돼 있을 때만 그려지고, 평소엔 null이다. Stack
-            뒤에 둬서 탭바·헤더까지 덮는다 - 뒤 화면을 만질 수 있으면 안내가 아니다. */}
-        <UpdateGate />
-        {/* 업데이트 소식 팝업. 여기 한 번만 달아둔다 - 화면마다 달면 두 개가 겹쳐 뜬다.
-            UpdateGate보다 뒤(= 아래 층)에 둬서, 구버전 안내가 뜬 상황에서는 소식이
-            그 위를 덮지 않게 한다. 안내를 가리면 탈출 경로를 못 찾는다. */}
-        <UpdatePopup />
-        {/* 번호를 처음 저장한 순간 뜨는 알림 권한 모달. 어느 화면에서 저장했든 보관함
-            개수 변화만 보고 전역에서 한 번만 뜬다 - 화면마다 달 필요 없음. */}
-        <FirstSaveNotificationPrompt />
-      </PersistQueryClientProvider>
-    </SafeAreaProvider>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      {fontsLoaded && (
+        <SafeAreaProvider>
+          <PersistQueryClientProvider
+            client={queryClient}
+            persistOptions={{ persister: asyncStoragePersister, maxAge: 24 * 60 * 60 * 1000 }}
+          >
+            {/* expo-status-bar는 Android 15 엣지투엣지에서 배경/아이콘 색 제어가 조용히
+                무시되어(StatusBar.setBackgroundColor 등 deprecated API 사용) 흰 배경에 흰
+                아이콘이 겹쳐 상태표시줄이 안 보이는 문제가 실기기에서 확인됐다 - 엣지투엣지를
+                제대로 지원하는 react-native-edge-to-edge의 SystemBars로 교체. 배경이 대체로
+                밝은 종이색이라 dark(짙은 아이콘)로 고정한다. */}
+            <SystemBars style="dark" />
+            <View style={{ flex: 1 }}>
+              <Stack>
+                <Stack.Screen name="(app)" options={{ headerShown: false }} />
+                {/* 홈 버튼으로 들어오는 화면이라 헤더(=뒤로가기 화살표)를 띄운다. 탭이었을 때는
+                    첫 화면이라 돌아갈 곳이 없어 헤더를 숨겼는데, 지금 숨기면 눈에 보이는
+                    나가는 길이 안드로이드 하드웨어 버튼뿐이다. 색은 다른 화면 헤더와 같은
+                    종이색이다 - 바로 아래 당첨번호 띠가 먹색이라 거기에 맞추고 싶어지지만,
+                    그러면 이 화면만 검은 헤더가 되고 짙은 상태표시줄 아이콘이 안 보인다. */}
+                <Stack.Screen
+                  name="scan"
+                  options={{
+                    title: "QR 당첨확인",
+                    headerStyle: { backgroundColor: colors.background },
+                    headerTintColor: colors.textPrimary,
+                    headerTitleStyle: { fontWeight: "800" },
+                    headerShadowVisible: false,
+                  }}
+                />
+                <Stack.Screen name="store/[id]" options={{ title: "판매점 상세" }} />
+                <Stack.Screen name="draw/[drawNo]" options={{ title: "회차 배출업소" }} />
+                <Stack.Screen name="mylotto" options={{ title: "내 복권 보관함" }} />
+                <Stack.Screen name="ticket-entry" options={{ title: "번호 직접 입력" }} />
+                <Stack.Screen name="replay" options={{ title: "놓친 당첨금" }} />
+                <Stack.Screen name="admin" options={{ title: "관리자" }} />
+              </Stack>
+            </View>
+            {gateDone && authReady && !AD_FREE_PATHS.has(pathname) && <AdBanner safeBottom testAd={isAdmin} />}
+            {/* 구버전 껍데기에 갇힌 앱에만 뜨는 "스토어에서 업데이트" 전체화면. 서버에
+                해당 런타임 표식이 등록돼 있을 때만 그려지고, 평소엔 null이다. Stack
+                뒤에 둬서 탭바·헤더까지 덮는다 - 뒤 화면을 만질 수 있으면 안내가 아니다. */}
+            <UpdateGate />
+            {/* 업데이트 소식 팝업. 여기 한 번만 달아둔다 - 화면마다 달면 두 개가 겹쳐 뜬다.
+                UpdateGate보다 뒤(= 아래 층)에 둬서, 구버전 안내가 뜬 상황에서는 소식이
+                그 위를 덮지 않게 한다. 안내를 가리면 탈출 경로를 못 찾는다. */}
+            <UpdatePopup />
+            {/* 번호를 처음 저장한 순간 뜨는 알림 권한 모달. 어느 화면에서 저장했든 보관함
+                개수 변화만 보고 전역에서 한 번만 뜬다 - 화면마다 달 필요 없음. */}
+            <FirstSaveNotificationPrompt />
+          </PersistQueryClientProvider>
+        </SafeAreaProvider>
+      )}
+      <LaunchGate ready={fontsLoaded} onDone={handleGateDone} />
+    </View>
   );
 }
