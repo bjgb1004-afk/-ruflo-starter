@@ -34,6 +34,12 @@ export function useCurrentLocation() {
         return;
       }
 
+      // 폰이 기억하는 마지막 위치를 먼저 준다. GPS가 새로 잴 때까지 몇 초씩 빈 화면으로
+      // 기다리게 하지 않으려는 것이고, 새 위치는 아래에서 이어서 온다.
+      const last = await Location.getLastKnownPositionAsync().catch(() => null);
+      if (!isMountedRef.current) return;
+      if (last) setLocation((prev) => prev ?? last);
+
       const current = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
       });

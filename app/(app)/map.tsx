@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useCurrentLocation } from "@/hooks/useCurrentLocation";
 import { useNearbyStores } from "@/features/map/hooks/useNearbyStores";
+import { shouldFollowFreshLocation, type LatLng } from "@/features/map/followLocation";
 import { StoreMapView } from "@/features/map/components/StoreMapView";
 import { TopStoresCarousel } from "@/features/map/components/TopStoresCarousel";
 import { searchStores, type StoreSearchResult } from "@/features/stores/api/storesApi";
@@ -62,6 +63,22 @@ export default function MapScreen() {
     null,
   );
 
+  // 지도 한가운데가 지금 어디인지, 그리고 지도를 맞춰 둔 내 위치가 어디인지.
+  const mapCenterRef = useRef<LatLng | null>(null);
+  const shownLocationRef = useRef<LatLng | null>(null);
+
+  // 처음엔 폰이 기억하던 위치로 띄우고, 새로 잰 위치가 멀면 그리로 옮긴다.
+  useEffect(() => {
+    if (!location) return;
+    const fresh = { latitude: location.coords.latitude, longitude: location.coords.longitude };
+    const shown = shownLocationRef.current;
+    shownLocationRef.current = fresh;
+    if (shown && shouldFollowFreshLocation(shown, fresh, mapCenterRef.current)) {
+      setQueryCenter(fresh);
+      setFocusCoordinate({ ...fresh, delta: 0.0922 });
+    }
+  }, [location]);
+
   useEffect(() => {
     if (location && !queryCenter) {
       setQueryCenter({ latitude: location.coords.latitude, longitude: location.coords.longitude });
@@ -102,6 +119,7 @@ export default function MapScreen() {
 
   const handleRegionChangeComplete = useCallback(
     (region: { latitude: number; longitude: number }) => {
+      mapCenterRef.current = { latitude: region.latitude, longitude: region.longitude };
       if (regionDebounceRef.current) clearTimeout(regionDebounceRef.current);
       regionDebounceRef.current = setTimeout(() => {
         setQueryCenter((prev) => {
@@ -261,15 +279,13 @@ export default function MapScreen() {
   //
   // 스피너 위에 안내를 같이 그린다 - 안내를 읽는 동안 뒤에서 스피너가 도는 건 괜찮지만,
   // 안내가 아예 안 보이면 왜 위치를 묻는지 모른 채 OS 창을 보게 된다(이번 수정의 핵심).
-  if (!queryCenter || isLoading) {
+  if (!queryCenter) {
     return (
       <>
         {permissionGuide}
         <View style={styles.center}>
           <ActivityIndicator />
-          <Text style={styles.loadingText}>
-            {!queryCenter ? "내 위치를 확인하는 중이에요" : "주변 판매점을 찾는 중이에요"}
-          </Text>
+          <Text style={styles.loadingText}>내 위치를 확인하는 중이에요</Text>
         </View>
       </>
     );
@@ -383,6 +399,13 @@ export default function MapScreen() {
             luckyDirection={luckyDirection}
           />
           <TopStoresCarousel stores={sortedStores} onPressStore={handlePressStore} />
+          {/* 판매점을 기다리느라 지도까지 늦추지 않는다. 지도 먼저, 판매점은 오는 대로. */}
+          {isLoading && (
+            <View style={styles.storesLoading} pointerEvents="none">
+              <ActivityIndicator size="small" />
+              <Text style={styles.storesLoadingText}>주변 판매점을 찾는 중이에요</Text>
+            </View>
+          )}
         </View>
       )}
       </View>
@@ -395,6 +418,20 @@ const styles = StyleSheet.create({
   mapWrap: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   loadingText: { marginTop: spacing.sm, color: colors.textMuted, fontSize: 13 },
+  storesLoading: {
+    position: "absolute",
+    alignSelf: "center",
+    bottom: spacing.lg,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
+    ...cardShadow,
+  },
+  storesLoadingText: { color: colors.textSecondary, fontSize: 13 },
   emptyText: { color: colors.textMuted, fontSize: 14 },
   locationNotice: {
     backgroundColor: colors.primary,
