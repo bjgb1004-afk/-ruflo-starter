@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, StyleSheet, Text, View } from "react-native";
 import MapView, { Marker, type Region } from "react-native-maps";
 import ClusteredMapView from "react-native-map-clustering";
 import * as Location from "expo-location";
@@ -302,7 +302,13 @@ export const StoreMapView = memo(function StoreMapView({
     },
     [onRegionChangeComplete],
   );
-  const faceNorth = useCallback(() => mapRef.current?.animateCamera({ heading: 0 }, { duration: 300 }), []);
+  // 지도가 돌아가 있으면 먼저 북쪽만 맞춘다. 다른 동네를 보던 사람을 곧장 내 위치로
+  // 데려가면 보던 자리를 잃는다. 이미 북쪽이 위면 내 위치로 간다.
+  const handlePressCompass = useCallback(() => {
+    const rotated = heading > 1 && heading < 359;
+    if (rotated) mapRef.current?.animateCamera({ heading: 0 }, { duration: 300 });
+    else handleToggleTracking();
+  }, [heading, handleToggleTracking]);
 
   // 나침반이 도는 것만으로 마커 묶음을 다시 계산하지 않게 따로 기억해 둔다.
   const markers = useMemo(
@@ -343,16 +349,7 @@ export const StoreMapView = memo(function StoreMapView({
       >
         {markers}
       </ClusteredMapView>
-      <Compass heading={heading} highlight={luckyDirection} onPress={faceNorth} />
-      <Pressable
-        style={styles.locationButton}
-        onPress={handleToggleTracking}
-        hitSlop={8}
-      >
-        <View style={styles.locationButtonIconBorder}>
-          <Text style={styles.locationButtonIcon}>+</Text>
-        </View>
-      </Pressable>
+      <Compass heading={heading} highlight={luckyDirection} tracking={isTracking} onPress={handlePressCompass} />
     </View>
   );
 });
@@ -360,34 +357,6 @@ export const StoreMapView = memo(function StoreMapView({
 const styles = StyleSheet.create({
   container: { flex: 1 },
   map: { flex: 1 },
-  // 하단(TopStoresCarousel 카드)에 있으면 카드에 가려 안 보인다는 신고 - 지도 우측
-  // 상단으로 옮겨서 카드 개수/높이가 바뀌어도 겹칠 일이 없게 한다.
-  locationButton: {
-    position: "absolute",
-    right: 16,
-    top: 16,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "#fff",
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 4,
-  },
-  locationButtonIconBorder: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    borderWidth: 2,
-    borderColor: colors.goldBright,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  locationButtonIcon: { fontSize: 20, fontWeight: "700", color: colors.goldBright, lineHeight: 20 },
   // 순위 1~3위: 랭킹 탭과 같은 언어(금/은/동 사각 배지)로 지도 위에도 표시해서
   // "추천순이 뭘 기준으로 하는지" 설명 문구 없이도 바로 눈에 보이게 한다.
   pinRank: {
