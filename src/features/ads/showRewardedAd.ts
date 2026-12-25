@@ -1,3 +1,5 @@
+import { ADMIN_EMAILS } from "@/constants/config";
+import { useAuth } from "@/features/auth/useAuth";
 import { reportError } from "@/lib/errorLog";
 import { REWARDED_UNIT_ID, shouldGateWithRewardedAd } from "./config";
 
@@ -24,6 +26,11 @@ const LOAD_TIMEOUT_MS = 8_000;
 
 /** testUnitId를 주면 광고 스위치와 상관없이 그 ID로 띄운다. 관리자 화면의 시험 버튼만 쓴다. */
 export async function showRewardedAd(testUnitId?: string): Promise<RewardedAdResult> {
+  // 관리자에게는 진짜 광고를 띄우지 않는다. 내 앱 광고를 내가 보면 부정 트래픽으로 잡힌다.
+  // 화면은 유저와 똑같이 두고(잠금·버튼 문구 확인용) 광고만 건너뛰어 끝까지 본 것으로 친다.
+  const email = useAuth.getState().user?.email;
+  if (!testUnitId && email && ADMIN_EMAILS.includes(email)) return "earned";
+
   const unitId = testUnitId ?? (shouldGateWithRewardedAd() ? REWARDED_UNIT_ID : undefined);
   if (!unitId) return "unavailable";
 

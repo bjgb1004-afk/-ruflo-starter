@@ -1,5 +1,8 @@
 jest.mock("./config", () => ({ REWARDED_UNIT_ID: "unit", shouldGateWithRewardedAd: () => true }));
 jest.mock("@/lib/errorLog", () => ({ reportError: jest.fn() }));
+jest.mock("@/constants/config", () => ({ ADMIN_EMAILS: ["admin@example.com"] }));
+let mockEmail: string | undefined;
+jest.mock("@/features/auth/useAuth", () => ({ useAuth: { getState: () => ({ user: { email: mockEmail } }) } }));
 
 const mockListeners: Record<string, () => void> = {};
 const mockShow = jest.fn(async () => {});
@@ -36,10 +39,23 @@ function start() {
 }
 
 beforeEach(() => {
+  mockEmail = undefined;
   jest.useFakeTimers();
   mockShow.mockClear();
 });
 afterEach(() => jest.useRealTimers());
+
+it("관리자에게는 광고 없이 보상만 준다. 시험 광고는 그대로 띄운다", async () => {
+  mockEmail = "admin@example.com";
+  const state = start();
+  await wait(0);
+  expect(state.result).toBe("earned");
+  expect(mockListeners.loaded).toBeUndefined(); // 광고를 부르지도 않았다
+
+  showRewardedAd("test-unit");
+  await wait(0);
+  expect(mockListeners.loaded).toBeDefined();
+});
 
 it("8초보다 긴 광고도 끝까지 보면 보상을 준다", async () => {
   const state = start();
