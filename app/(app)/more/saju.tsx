@@ -215,7 +215,7 @@ export default function SajuScreen() {
             profile={profile}
             dateKey={dateKey}
             drawNo={drawNo}
-            onOpenMap={() => router.push("/map")}
+            onOpenMap={(direction) => router.push({ pathname: "/map", params: { direction } })}
           />
           <Pressable
             style={styles.edit}

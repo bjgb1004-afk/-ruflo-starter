@@ -1,10 +1,11 @@
 import { StyleSheet, View, ActivityIndicator, Text, TextInput, Pressable, FlatList, Modal, Linking } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useCurrentLocation } from "@/hooks/useCurrentLocation";
 import { useNearbyStores } from "@/features/map/hooks/useNearbyStores";
+import { directionSector } from "@/features/map/directionSector";
 import { StoreMapView } from "@/features/map/components/StoreMapView";
 import { TopStoresCarousel } from "@/features/map/components/TopStoresCarousel";
 import { searchStores, type StoreSearchResult } from "@/features/stores/api/storesApi";
@@ -27,6 +28,9 @@ const SearchResultRow = ({ item, onPress }: { item: StoreSearchResult; onPress: 
 export default function MapScreen() {
   const router = useRouter();
   const { breakpoint } = useResponsive();
+  // 내 사주 번호에서 들어오면 좋은 방향이 같이 온다. 부채꼴로 칠해 어느 쪽인지 보여준다.
+  const { direction } = useLocalSearchParams<{ direction?: string }>();
+  const [hideDirection, setHideDirection] = useState(false);
   const [showLocationPermissionGuide, setShowLocationPermissionGuide] = useState(false);
   // 예전엔 "AsyncStorage 조회가 끝났는지"(guideCheckDone)를 따로 들고, 그 값으로 스피너를
   // 빠져나갈지 판단했다. 이제는 queryCenter 하나로 판단하므로 필요하지 않다 - 조회가 끝나지
@@ -205,6 +209,13 @@ export default function MapScreen() {
     [location?.coords.latitude, location?.coords.longitude],
   );
 
+  const luckyDirection = hideDirection ? undefined : direction;
+  // 내 위치를 모르면 칠하지 않는다. 서울시청에서 본 북쪽은 그 사람의 북쪽이 아니다.
+  const sector = useMemo(
+    () => (location && luckyDirection ? directionSector(location.coords, luckyDirection, DEFAULT_SEARCH_RADIUS_M) : null),
+    [location, luckyDirection],
+  );
+
   const handlePressStore = useCallback(
     (storeId: string) => {
       router.push(`/store/${storeId}`);
@@ -335,6 +346,21 @@ export default function MapScreen() {
         </View>
       )}
 
+      {!isSearchMode && luckyDirection && (
+        <View style={styles.directionBar}>
+          <Text style={styles.directionText}>
+            {sector
+              ? `🧭 좋은 방향은 ${luckyDirection}이에요. 내 위치에서 붉게 칠한 쪽이에요.`
+              : luckyDirection === "중앙"
+                ? "🧭 좋은 방향이 중앙이라, 지금 있는 곳 가까이가 좋아요."
+                : `🧭 좋은 방향은 ${luckyDirection}이에요. 위치를 허용하면 지도에 칠해 드려요.`}
+          </Text>
+          <Pressable onPress={() => setHideDirection(true)} hitSlop={12} accessibilityRole="button" accessibilityLabel="방향 표시 닫기">
+            <Text style={styles.clearButtonText}>✕</Text>
+          </Pressable>
+        </View>
+      )}
+
       {isSearchMode ? (
         isSearching ? (
           <View style={styles.center}>
@@ -362,6 +388,7 @@ export default function MapScreen() {
             topRecommendRanks={topRecommendRanks}
             favoriteIds={favoriteIdSet}
             newWinnerIds={newWinnerIdSet}
+            highlight={sector}
           />
           <TopStoresCarousel stores={sortedStores} onPressStore={handlePressStore} />
         </View>
@@ -443,6 +470,14 @@ const styles = StyleSheet.create({
   sortButtonActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   sortButtonText: { fontSize: 13, color: colors.textSecondary, fontWeight: "600" },
   sortButtonTextActive: { color: "#fff" },
+  directionBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.sm,
+  },
+  directionText: { flex: 1, fontSize: 13, lineHeight: 19, fontWeight: "600", color: colors.textPrimary },
   resultRow: {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md + 2,

@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
-import MapView, { Marker, type Region } from "react-native-maps";
+import MapView, { Marker, Polygon, type Region } from "react-native-maps";
 import ClusteredMapView from "react-native-map-clustering";
 import * as Location from "expo-location";
 import { reportError } from "@/lib/errorLog";
@@ -30,6 +30,8 @@ interface Props {
   topRecommendRanks?: Map<string, 1 | 2 | 3>;
   favoriteIds?: Set<string>;
   newWinnerIds?: Set<string>;
+  /** 옅게 칠할 영역(내 사주의 좋은 방향). */
+  highlight?: { latitude: number; longitude: number }[] | null;
 }
 
 type MarkerBadge = { type: "rank"; rank: 1 | 2 | 3 } | { type: "new" } | { type: "favorite" } | { type: "default" };
@@ -112,6 +114,7 @@ export const StoreMapView = memo(function StoreMapView({
   topRecommendRanks,
   favoriteIds,
   newWinnerIds,
+  highlight,
 }: Props) {
   const mapRef = useRef<MapView>(null);
 
@@ -258,6 +261,14 @@ export const StoreMapView = memo(function StoreMapView({
         clusterColor={colors.seal}
         clusterTextColor="#fff"
       >
+        {highlight && (
+          <Polygon
+            coordinates={highlight}
+            fillColor="rgba(236, 25, 42, 0.14)"
+            strokeColor="rgba(236, 25, 42, 0.55)"
+            strokeWidth={2}
+          />
+        )}
         {stores.map((store) => {
           const rank = topRecommendRanks?.get(store.store_id);
           const badge: MarkerBadge = rank

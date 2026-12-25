@@ -13,15 +13,28 @@ import { BANNER_UNIT_ID, shouldShowAds } from "./config";
 // SDK가 없는 빌드에서 광고를 켜두면 이 화면을 열 때마다 같은 오류가 쌓인다(관리자 화면의
 // "최근 7일 오류"가 그것만으로 덮인다). 빌드 전에 미리 켜두는 게 정상 운영이라 한 번만 남긴다.
 let reportedMissing = false;
+let reportedFailure = false;
+
+/** 유저 폰에서 배너가 고장 난 것을 관리자 화면에서 알 수 있게 남긴다. 앱을 켤 때마다 한 번만. */
+function reportBannerFailure(err: { code?: string; message?: string }) {
+  const detail = `${err.code ?? ""} ${err.message ?? ""}`.trim();
+  // 띄울 광고가 없거나 유저의 인터넷이 끊긴 것은 고장이 아니다.
+  if (reportedFailure || /no-fill|network-error/.test(detail)) return;
+  reportedFailure = true;
+  reportError(new Error(detail || "unknown"), "ads:banner-failed");
+}
 
 /**
  * safeBottom: 화면 맨 아래(탭바가 없는 스택 화면)에 깔 때 켠다. 엣지투엣지라 화면 바닥은
  * 제스처바 밑으로 들어가는데, 그러면 배너가 반쯤 가려진다. 탭바 위에 놓을 때는 탭바가
  * 이미 자기 몫의 여백을 잡으므로 끈다 - 켜면 빈 칸이 두 번 들어간다.
+ *
+ * testAd: 구글 시험용 배너를 띄운다(관리자). 자리와 동작은 똑같이 볼 수 있고, 내가 보거나
+ * 눌러도 부정 트래픽으로 안 잡힌다.
  */
-export function AdBanner({ safeBottom = false }: { safeBottom?: boolean } = {}) {
+export function AdBanner({ safeBottom = false, testAd = false }: { safeBottom?: boolean; testAd?: boolean } = {}) {
   const insets = useSafeAreaInsets();
-  const [Ad, setAd] = useState<{ BannerAd: React.ComponentType<Record<string, unknown>>; size: string } | null>(null);
+  const [Ad, setAd] = useState<{ BannerAd: React.ComponentType<Record<string, unknown>>; size: string; testUnitId: string } | null>(null);
 
   useEffect(() => {
     if (!shouldShowAds()) return;
@@ -34,7 +47,13 @@ export function AdBanner({ safeBottom = false }: { safeBottom?: boolean } = {}) 
       mod
         .MobileAds()
         .initialize()
-        .then(() => setAd({ BannerAd: mod.BannerAd, size: mod.BannerAdSize.ANCHORED_ADAPTIVE_BANNER }))
+        .then(() =>
+          setAd({
+            BannerAd: mod.BannerAd,
+            size: mod.BannerAdSize.ANCHORED_ADAPTIVE_BANNER,
+            testUnitId: mod.TestIds.ADAPTIVE_BANNER,
+          }),
+        )
         .catch((err: unknown) => {
           if (!reportedMissing) {
             reportedMissing = true;
@@ -52,9 +71,10 @@ export function AdBanner({ safeBottom = false }: { safeBottom?: boolean } = {}) 
 
   if (!Ad || !BANNER_UNIT_ID) return null;
 
+  const unitId = testAd ? Ad.testUnitId : BANNER_UNIT_ID;
   return (
     <View style={[styles.container, safeBottom && { paddingBottom: insets.bottom }]}>
-      <Ad.BannerAd unitId={BANNER_UNIT_ID} size={Ad.size} />
+      <Ad.BannerAd key={unitId} unitId={unitId} size={Ad.size} onAdFailedToLoad={reportBannerFailure} />
     </View>
   );
 }

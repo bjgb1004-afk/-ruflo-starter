@@ -140,9 +140,10 @@ export default function RootLayout() {
 
   // 화면 전환마다 몇명이 어디를 보는지 재려고 경로가 바뀔 때마다 한 번씩 기록한다.
   const pathname = usePathname();
-  // 관리자에게는 배너를 안 띄운다(showRewardedAd.ts와 같은 이유). 로그인 상태를 다 읽기 전에
-  // 그리면 관리자 폰에도 앱을 켤 때마다 한 번씩 뜬다.
-  const canShowBanner = useAuth((s) => !s.isLoading && !(s.user?.email && ADMIN_EMAILS.includes(s.user.email)));
+  // 관리자에게는 진짜 배너 대신 구글 시험용 배너를 띄운다(showRewardedAd.ts와 같은 이유).
+  // 로그인 상태를 다 읽기 전에 그리면 관리자 폰에도 앱을 켤 때마다 진짜가 한 번씩 뜬다.
+  const authReady = useAuth((s) => !s.isLoading);
+  const isAdmin = useAuth((s) => !!s.user?.email && ADMIN_EMAILS.includes(s.user.email));
   useEffect(() => {
     logScreenView(pathname);
   }, [pathname]);
@@ -280,7 +281,7 @@ export default function RootLayout() {
             <Stack.Screen name="admin" options={{ title: "관리자" }} />
           </Stack>
         </View>
-        {canShowBanner && !AD_FREE_PATHS.has(pathname) && <AdBanner safeBottom />}
+        {authReady && !AD_FREE_PATHS.has(pathname) && <AdBanner safeBottom testAd={isAdmin} />}
         {/* 구버전 껍데기에 갇힌 앱에만 뜨는 "스토어에서 업데이트" 전체화면. 서버에
             해당 런타임 표식이 등록돼 있을 때만 그려지고, 평소엔 null이다. Stack
             뒤에 둬서 탭바·헤더까지 덮는다 - 뒤 화면을 만질 수 있으면 안내가 아니다. */}
