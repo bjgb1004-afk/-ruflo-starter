@@ -18,6 +18,15 @@ function formatDate(iso: string): string {
   return iso.slice(0, 10).replace(/-/g, ".");
 }
 
+// 최신 공지를 내리면 그 전 공지가 "최신"이 되어 id가 달라지고, 이미 본 옛 소식이 모두에게
+// 다시 뜬다. 오래된 소식은 자동으로 띄우지 않는다(설정의 "다시 보기"로는 볼 수 있다).
+const FRESH_MS = 14 * 24 * 60 * 60 * 1000;
+
+export function isFreshNotice(createdAt: string, now = Date.now()): boolean {
+  // DB 값은 시간대 표시가 없는 UTC라 Z를 붙인다. "YYYY-MM-DD HH:mm:ss"로 와도 읽히게 T로 바꾼다.
+  return now - Date.parse(createdAt.replace(" ", "T").slice(0, 19) + "Z") < FRESH_MS;
+}
+
 export function UpdatePopup() {
   const open = useUpdatePopup((s) => s.open);
   const autoShow = useUpdatePopup((s) => s.autoShow);
@@ -33,12 +42,14 @@ export function UpdatePopup() {
     gcTime: 30 * 60 * 1000,
   });
 
-  const latestId = notices?.[0]?.id;
+  const latest = notices?.[0];
+  const latestId = latest?.id;
+  const isFresh = !!latest && isFreshNotice(latest.created_at);
 
   useEffect(() => {
-    if (!autoShow || !latestId || latestId === seenId) return;
+    if (!autoShow || !isFresh || !latestId || latestId === seenId) return;
     setOpen(true);
-  }, [autoShow, latestId, seenId, setOpen]);
+  }, [autoShow, isFresh, latestId, seenId, setOpen]);
 
   function close() {
     if (latestId) setSeenId(latestId);
