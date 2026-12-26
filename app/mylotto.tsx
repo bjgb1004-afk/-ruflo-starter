@@ -404,7 +404,7 @@ export default function MyLottoScreen() {
 
       {shareTicket && (
         <View style={styles.captureOffscreen} pointerEvents="none">
-          <WinningCard ref={captureRef} ticket={shareTicket} onLayout={handleCaptureReady} />
+          <WinningCard ref={captureRef} ticket={shareTicket} draw={drawsByNo.get(shareTicket.drawNo)} onLayout={handleCaptureReady} />
         </View>
       )}
     </View>
