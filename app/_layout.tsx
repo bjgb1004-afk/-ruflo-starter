@@ -17,7 +17,7 @@ import {
 import { initSentry } from "@/lib/sentry";
 import { logAppOpen, logEvent, logScreenView } from "@/lib/analytics";
 import { checkForNativeUpdate } from "@/lib/inAppUpdate";
-import { recordLaunch } from "@/lib/storeReview";
+import { trackPlayForReview } from "@/lib/storeReview";
 import { reportError } from "@/lib/errorLog";
 import { useHydrated } from "@/lib/useHydrated";
 import { useFavorites } from "@/features/favorites/useFavorites";
@@ -152,6 +152,7 @@ export default function RootLayout() {
   const isAdmin = useAuth((s) => !!s.user?.email && ADMIN_EMAILS.includes(s.user.email));
   useEffect(() => {
     logScreenView(pathname);
+    trackPlayForReview(pathname);
   }, [pathname]);
 
   // 켤 때 새 업데이트를 받아둔다. 막 켠 홈 화면이면 바로 적용하고, 유저가 이미 뭔가 하고 있으면
@@ -200,12 +201,6 @@ export default function RootLayout() {
   // 스토어 새 버전을 강제로 받게 한다 - 안 그러면 구버전 껍데기가 영원히 남아있게 된다.
   useEffect(() => {
     checkForNativeUpdate();
-  }, []);
-
-  // 인앱 리뷰 팝업 조건(누적 실행 횟수) 판단용 실행 기록. 리뷰 요청 자체는
-  // 당첨 확인 성공 지점(scan.tsx)에서 뜬다 - 여긴 "몇 번째 실행인지"만 센다.
-  useEffect(() => {
-    recordLaunch();
   }, []);
 
   // 로또 추첨은 매주 토요일 20시35분 KST - GitHub Actions의 schedule 트리거는 정시성이

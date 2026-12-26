@@ -1,6 +1,7 @@
 import { Alert, type AlertButton } from "react-native";
 import type { GameType } from "@/features/qr/parseLottoQr";
 import { reportError } from "@/lib/errorLog";
+import { maybeRequestReview } from "@/lib/storeReview";
 import { scheduleDrawReminder } from "./drawReminders";
 import { getResultPushState, registerResultPushSubscription } from "./pushSubscription";
 import { useMyLottoTickets } from "./useMyLottoTickets";
@@ -52,6 +53,7 @@ export async function saveGamesToVault({
     "보관함에 저장했어요",
     `${drawNo}회 ${added.length}게임을 넣었어요. ` +
       (push === "on" ? "추첨 후 결과를 알림으로 알려드려요." : "추첨 뒤에 앱을 열면 결과를 볼 수 있어요."),
-    buttons,
+    // 이 창을 닫은 뒤에 별점을 묻는다. 먼저 부르면 두 창이 겹친다.
+    buttons ?? [{ text: "확인", onPress: () => void maybeRequestReview() }],
   );
 }

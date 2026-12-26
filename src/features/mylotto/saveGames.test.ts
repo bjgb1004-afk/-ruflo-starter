@@ -1,10 +1,12 @@
 import { Alert } from "react-native";
+import { maybeRequestReview } from "@/lib/storeReview";
 import { saveGamesToVault } from "./saveGames";
 import { getResultPushState, registerResultPushSubscription } from "./pushSubscription";
 import { useMyLottoTickets } from "./useMyLottoTickets";
 
 jest.mock("@/lib/analytics", () => ({ logEvent: jest.fn() }));
 jest.mock("@/lib/errorLog", () => ({ reportError: jest.fn() }));
+jest.mock("@/lib/storeReview", () => ({ maybeRequestReview: jest.fn(async () => {}) }));
 jest.mock("./drawReminders", () => ({ scheduleDrawReminder: jest.fn(async () => {}) }));
 jest.mock("./pushSubscription", () => ({
   getResultPushState: jest.fn(),
@@ -50,4 +52,12 @@ it("이미 있는 번호면 저장했다고 하지 않고 알림도 다시 걸�
   await saveGamesToVault(input);
   expect(alert.mock.calls[1][0]).toBe("이미 보관함에 있어요");
   expect(register).not.toHaveBeenCalled();
+});
+
+it("저장 완료 창을 닫은 뒤에 별점을 묻는다", async () => {
+  pushState.mockResolvedValue("on");
+  await saveGamesToVault(input);
+  expect(maybeRequestReview).not.toHaveBeenCalled();
+  alert.mock.calls[0][2]?.[0].onPress?.();
+  expect(maybeRequestReview).toHaveBeenCalledTimes(1);
 });

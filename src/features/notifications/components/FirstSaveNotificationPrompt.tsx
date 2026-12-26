@@ -9,6 +9,7 @@ import { useNotificationSettings } from "@/features/notifications/useNotificatio
 import { shouldShowFirstSavePrompt } from "@/features/notifications/firstSaveTrigger";
 import { reportError } from "@/lib/errorLog";
 import { logEvent } from "@/lib/analytics";
+import { maybeRequestReview } from "@/lib/storeReview";
 import { colors, spacing, radius, cardShadow } from "@/constants/theme";
 
 // 번호를 "처음 저장한 순간"에 뜨는 알림 권한 모달. 전에는 보관함이 빈 홈 화면에
@@ -124,7 +125,13 @@ export function FirstSaveNotificationPrompt() {
               <Text style={styles.body}>
                 저장한 번호의 당첨 결과를 추첨 뒤에 알려드리고, 매주 토요일 오후에도 추첨일을 알려드려요.
               </Text>
-              <Pressable style={styles.button} onPress={close}>
+              <Pressable
+                style={styles.button}
+                onPress={() => {
+                  close();
+                  void maybeRequestReview();
+                }}
+              >
                 <Text style={styles.buttonText}>확인</Text>
               </Pressable>
             </>
