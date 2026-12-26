@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -69,13 +69,24 @@ export default function ReplayScreen() {
 
   const complete = selected.length === PICK_COUNT;
 
-  const start = useCallback(() => {
-    if (!draws || !complete) return;
+  const run = useCallback(() => {
+    if (!draws || !complete) return false;
     const { rounds } = SPANS[spanIndex];
     const slice = Number.isFinite(rounds) ? draws.slice(Math.max(0, draws.length - rounds)) : draws;
     setResult(replay(selected, slice));
-    logEvent("backtest_run", { span: SPANS[spanIndex].label });
+    return true;
   }, [draws, complete, selected, spanIndex]);
+
+  const start = useCallback(() => {
+    if (run()) logEvent("backtest_run", { span: SPANS[spanIndex].label });
+  }, [run, spanIndex]);
+
+  // 리포트에서 "자세히 보기"로 온 사람에게는 결과부터 보여준다. 처음 한 번만이고, 직접 누른 게
+  // 아니라서 backtest_run으로 세지 않는다.
+  const autoRun = useRef(complete);
+  useEffect(() => {
+    if (autoRun.current && run()) autoRun.current = false;
+  }, [run]);
 
   const save = useCallback(() => {
     saveGamesToVault({ drawNo, games: [selected], source: "replay", purchased: false });
