@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import { useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { NumberPicker } from "@/components/NumberPicker";
@@ -37,6 +38,14 @@ function fillRest(chosen: readonly number[]): number[] {
   return picked.sort((a, b) => a - b);
 }
 
+/** 주소로 들어온 값이라 믿지 않는다 - 1~45의 서로 다른 여섯 개가 아니면 버린다. */
+function parsePreset(raw: string | undefined): number[] {
+  const numbers = [...new Set((raw ?? "").split(",").map(Number))].filter(
+    (n) => Number.isInteger(n) && n >= 1 && n <= 45,
+  );
+  return numbers.length === PICK_COUNT ? numbers.sort((a, b) => a - b) : [];
+}
+
 export default function ReplayScreen() {
   // 제스처바가 있는 기기에서는 마지막 줄이 그 뒤로 들어가 안 읽힌다.
   const insets = useSafeAreaInsets();
@@ -46,7 +55,9 @@ export default function ReplayScreen() {
     staleTime: 60 * 60 * 1000,
   });
 
-  const [selected, setSelected] = useState<number[]>([]);
+  // 내 번호 리포트에서 넘어오면 그 번호가 이미 골라져 있다.
+  const { numbers: preset } = useLocalSearchParams<{ numbers?: string }>();
+  const [selected, setSelected] = useState<number[]>(() => parsePreset(preset));
   // 전체로 시작한다. 실측(982회 기준) 평균 23번 당첨에 최소도 12번이라 누가 열어도 결과가
   // 비어 있지 않다. 100회로 좁히면 200세트 중 13세트가 한 번도 등수에 못 든다.
   const [spanIndex, setSpanIndex] = useState(SPANS.length - 1);

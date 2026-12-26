@@ -4,13 +4,14 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { LottoBall } from "@/components/LottoBall";
-import { colors, spacing, radius, cardShadow } from "@/constants/theme";
+import { colors, spacing, radius, cardShadow, numericFont } from "@/constants/theme";
 import { useResponsive, getResponsiveFontSize } from "@/utils/responsive";
 import { getDrawsForBacktest } from "@/features/backtest/api/backtestDrawsApi";
 import { upcomingDrawNo } from "@/features/generator/geniusGenerator";
 import { useMyLottoTickets } from "@/features/mylotto/useMyLottoTickets";
 import { NumberStatsCards } from "@/features/report/components/NumberStatsCards";
 import { PERIODS, buildNumberStats, type NumberStats } from "@/features/report/numberStats";
+import { bestMissedPrize, type MissedPrize } from "@/features/report/missedPrize";
 import { buildWeeklyReport, type WeeklyReport } from "@/features/report/weeklyReport";
 
 // 보관함에 있는 내 번호를 이번 주 회차 통계에 겹쳐 읽어주는 화면. 2026-11-18에 지운 "번호
@@ -59,6 +60,10 @@ export default function ReportScreen() {
     () => (draws ? buildNumberStats(draws, games, period) : null),
     [draws, games, period],
   );
+  const missed = useMemo(
+    () => (draws ? bestMissedPrize(draws, games.map((g) => g.numbers)) : null),
+    [draws, games],
+  );
 
   return (
     <ScrollView
@@ -92,6 +97,12 @@ export default function ReportScreen() {
       {report && stats && (
         <>
           <LastDrawCard report={report} stats={stats} onOpenVault={() => router.push("/mylotto")} />
+          {missed && missed.result.totalPrize > 0 && (
+            <MissedPrizeCard
+              missed={missed}
+              onOpen={() => router.push({ pathname: "/replay", params: { numbers: missed.numbers.join(",") } })}
+            />
+          )}
           <NumberStatsCards drawNo={drawNo} stats={stats} period={period} onPeriodChange={setPeriod} />
           <Pressable
             style={styles.cta}
@@ -140,6 +151,30 @@ function LastDrawCard({
       </Text>
       <Pressable onPress={onOpenVault} accessibilityRole="button" hitSlop={8}>
         <Text style={styles.link}>게임별 당첨 결과는 보관함에서 확인 ›</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** 놓친 당첨금 화면의 결과를 내 보관함 번호로 미리 보여준다. 금액 뒤에 변명을 붙이지 않고 "샀더라면"으로 말한다. */
+function MissedPrizeCard({ missed, onOpen }: { missed: MissedPrize; onOpen: () => void }) {
+  const { numbers, result } = missed;
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardLabel}>💸 놓친 당첨금</Text>
+      <Text style={styles.lead}>내 번호 중 이 번호를 {result.from}회부터 매주 샀더라면</Text>
+      <Text style={styles.amount}>{result.totalPrize.toLocaleString()}원</Text>
+      <View style={styles.balls}>
+        {numbers.map((n) => (
+          <LottoBall key={n} number={n} size="small" />
+        ))}
+      </View>
+      <Text style={styles.rowNote}>
+        {result.roundsPlayed.toLocaleString()}회 가운데 {result.hits.length}번 당첨
+        {result.best ? ` · 최고 ${result.best.rank}등(${result.best.round}회)` : ""}
+      </Text>
+      <Pressable onPress={onOpen} accessibilityRole="button" hitSlop={8}>
+        <Text style={styles.link}>회차별로 자세히 보기 ›</Text>
       </Pressable>
     </View>
   );
@@ -204,6 +239,7 @@ const styles = StyleSheet.create({
   },
   cardLabel: { fontSize: 13, fontWeight: "700", color: colors.textPrimary },
   lead: { fontSize: 15, lineHeight: 22, color: colors.textPrimary, marginTop: spacing.xs },
+  amount: { fontSize: 28, fontFamily: numericFont.bold, color: colors.primary },
   balls: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginVertical: spacing.xs },
   link: { fontSize: 12, color: colors.primary, fontWeight: "600", marginTop: spacing.xs },
   rowLabel: {
