@@ -3,6 +3,7 @@
 //
 // 실행: npm run ingest:draws (GitHub Actions sync-data.yml에서 매일 1회 자동 실행)
 import { supabaseAdmin } from "./lib/supabaseAdmin";
+import { fetchBackupDraw } from "./lib/backupDraw";
 import { normalizeMirrorDraw, prizeColumns, type MirrorDrawResponse, type NormalizedDraw } from "./lib/mirrorDraw";
 import {
   fetchWinStoreRecords,
@@ -52,13 +53,13 @@ const MIRROR_POLL_MAX_ATTEMPTS = 30; // 20초 * 30회 = 최대 10분 대기
 // 9시를 넘기는 경우가 있었다. 발표 직후 창 안에서는 실행이 뜬 그 자리에서 미러가 올라올
 // 때까지 최대 10분 기다리게 해, 어느 cron이 걸리든 그 실행 하나로 끝낼 수 있게 한다.
 async function fetchDrawWaitingForAnnouncement(drwNo: number): Promise<NormalizedDraw | null> {
-  const draw = await fetchDrawFromMirror(drwNo);
+  const draw = await fetchLatestDraw(drwNo);
   if (draw || !isDrawAnnouncementWindow()) return draw;
 
   console.log(`⏳ 회차 ${drwNo} 발표 대기 중(발표 직후 창) - 최대 10분 재시도...`);
   for (let attempt = 1; attempt <= MIRROR_POLL_MAX_ATTEMPTS; attempt++) {
     await new Promise((resolve) => setTimeout(resolve, MIRROR_POLL_INTERVAL_MS));
-    const retried = await fetchDrawFromMirror(drwNo);
+    const retried = await fetchLatestDraw(drwNo);
     if (retried) {
       console.log(`  ✅ ${(attempt * MIRROR_POLL_INTERVAL_MS) / 1000}초 대기 후 발표 확인`);
       return retried;
@@ -76,6 +77,22 @@ async function fetchDrawFromMirror(drwNo: number): Promise<NormalizedDraw | null
   const res = await fetch(`${MIRROR_ENDPOINT}${drwNo}.json?t=${Date.now()}`);
   if (!res.ok) return null;
   return normalizeMirrorDraw((await res.json()) as MirrorDrawResponse);
+}
+
+// 이번 주 회차는 미러가 늦으면 예비 출처에서 받는다(lib/backupDraw.ts). 과거 회차 보정은
+// 수백 건을 돌 수 있어 미러만 쓴다.
+async function fetchLatestDraw(drwNo: number): Promise<NormalizedDraw | null> {
+  const mirror = await fetchDrawFromMirror(drwNo);
+  if (mirror?.prizes) return mirror;
+
+  const backup = await fetchBackupDraw(drwNo);
+  if (!backup) return mirror;
+  if (mirror && [...mirror.numbers, mirror.bnusNo].join() !== [...backup.numbers, backup.bnusNo].join()) {
+    console.warn(`  ⚠️ 회차 ${drwNo}: 두 출처의 번호가 달라 예비 출처를 쓰지 않는다`);
+    return mirror;
+  }
+  console.log(`  🛟 회차 ${drwNo}: 예비 출처에서 받음`);
+  return backup;
 }
 
 // 당첨번호는 먼저, 배당은 곧. 이 둘을 한 번에 기다리지 않는 게 핵심이다 - 번호를 배당까지
@@ -105,7 +122,7 @@ async function fillLatestPrizes(): Promise<void> {
   );
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const draw = await fetchDrawFromMirror(data.draw_no);
+    const draw = await fetchLatestDraw(data.draw_no);
     if (draw?.prizes) {
       const { error: updateError } = await supabaseAdmin
         .from("draw_history")

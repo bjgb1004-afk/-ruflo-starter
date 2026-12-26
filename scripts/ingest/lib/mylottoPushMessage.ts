@@ -13,18 +13,19 @@ function formatWon(amount: number): string {
  * 저장한 사람에게 낙첨 알림이 5개 가고, 그러면 알림을 아예 꺼버린다.
  *
  * purchased=false(생성기에서 뽑아 저장한 번호)는 문구가 다르다. 받을 수 없는 돈을
- * "당첨을 축하합니다"라고 하면 거짓말이고, 안 산 번호의 낙첨은 알릴 가치가 없어 아예
- * 보내지 않는다(앱 성적표가 "사지 않았다면 받을 수 없는 금액"이라고 밝히는 것과 같은 원칙).
+ * "당첨을 축하합니다"라고 하면 거짓말이다(앱 성적표가 "사지 않았다면 받을 수 없는 금액"이라고 밝히는 것과 같은 원칙).
  *
- * null을 돌려주면 보낼 내용이 없다는 뜻이다 - 그래도 통보 완료로 표시해 정리되게 한다.
+ * 낙첨도 반드시 보낸다(2026-12-26 유저 결정). 안 보내면 결과가 안 나온 것으로 보인다.
  */
 export function buildMessage(
   drawNo: number,
   purchased: boolean,
   wins: { rank: Exclude<WinRank, null>; prizeAmount: number }[],
-): { title: string; body: string } | null {
+): { title: string; body: string } {
   if (wins.length === 0) {
-    if (!purchased) return null;
+    if (!purchased) {
+      return { title: `${drawNo}회 결과가 나왔어요`, body: "저장한 번호 중 당첨된 번호는 없어요. 다음 회차에 다시 도전해보세요!" };
+    }
     return { title: `😢 ${drawNo}회는 아쉽네요`, body: "낙첨입니다. 다음 회차에 다시 도전해보세요!" };
   }
 

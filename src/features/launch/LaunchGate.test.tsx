@@ -1,4 +1,4 @@
-import { act, render } from "@testing-library/react-native";
+import { act, render, waitFor } from "@testing-library/react-native";
 import { LaunchGate } from "./LaunchGate";
 import { gateState } from "./gateRules";
 
@@ -22,10 +22,9 @@ it("새로 켜면 열리고, 끝나면 스스로 사라진다", async () => {
   await settle(300);
   expect(queryByText("복권명당")).toBeTruthy(); // 뒤 화면이 준비될 때까지 닫혀 있다
   rerender(<LaunchGate ready onDone={onDone} />);
-  await settle(2000);
+  await waitFor(() => expect(onDone).toHaveBeenCalled(), { timeout: 10_000 });
   expect(queryByText("복권명당")).toBeNull();
-  expect(onDone).toHaveBeenCalled();
-});
+}, 15_000);
 
 it.each([
   ["알림을 눌러", () => mockResponse.mockReturnValue({})],

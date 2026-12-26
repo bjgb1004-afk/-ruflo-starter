@@ -45,10 +45,10 @@ describe("buildMessage - 보관함 결과 푸시 문구", () => {
       expect(m.title).toContain("2게임");
     });
 
-    it("낙첨이면 아예 보내지 않는다", () => {
-      // 안 산 번호의 낙첨은 알릴 가치가 없다. 생성기는 한 번에 5게임이라
-      // 보내기 시작하면 매주 낙첨 알림이 쏟아진다.
-      expect(buildMessage(1249, false, [])).toBeNull();
+    it("낙첨이어도 결과를 알린다", () => {
+      const m = buildMessage(1249, false, []);
+      expect(m.title).toContain("1249회 결과");
+      expect(m.body).toContain("당첨된 번호는 없어요");
     });
   });
 });

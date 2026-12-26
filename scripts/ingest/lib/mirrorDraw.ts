@@ -24,7 +24,8 @@ export interface DrawPrizes {
   thirdPrizeWinnerCount: number;
   fourthPrizeWinnerCount: number;
   fifthPrizeWinnerCount: number;
-  totalSalesAmount: number;
+  /** 예비 출처(backupDraw.ts)에는 없어서 null일 수 있다. */
+  totalSalesAmount: number | null;
 }
 
 export interface NormalizedDraw {
@@ -93,6 +94,6 @@ export function prizeColumns(p: DrawPrizes) {
     third_prize_winner_count: p.thirdPrizeWinnerCount,
     fourth_prize_winner_count: p.fourthPrizeWinnerCount,
     fifth_prize_winner_count: p.fifthPrizeWinnerCount,
-    total_sales_amount: p.totalSalesAmount,
+    ...(p.totalSalesAmount === null ? {} : { total_sales_amount: p.totalSalesAmount }),
   };
 }

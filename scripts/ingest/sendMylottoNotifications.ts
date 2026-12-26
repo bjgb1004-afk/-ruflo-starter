@@ -153,24 +153,20 @@ async function main() {
       }));
 
     const message = buildMessage(first.draw_no, first.purchased, wins);
-    // message가 null이면 보낼 내용이 없다(안 산 번호의 낙첨). 그래도 통보 완료로 찍어
-    // 아래 정리 로직이 번호를 서버에서 지우게 한다.
-    if (message) {
-      messages.push({
-        to: first.push_token,
-        sound: "default",
-        title: message.title,
-        body: message.body,
-        channelId: RESULT_CHANNEL_ID,
-        data: { type: "draw-result" },
-      });
-    }
+    messages.push({
+      to: first.push_token,
+      sound: "default",
+      title: message.title,
+      body: message.body,
+      channelId: RESULT_CHANNEL_ID,
+      data: { type: "draw-result" },
+    });
     notifiedIds.push(...group.map((sub) => sub.id));
   }
 
   console.log(
     `대상: ${pending.length}건을 ${groups.size}묶음으로 묶어 ${messages.length}통 발송 ` +
-      `(${waiting}건은 회차 미발표로 대기, ${notifiedIds.length - messages.length}건은 보낼 내용 없음)`,
+      `(${waiting}건은 회차 미발표로 대기)`,
   );
 
   if (messages.length > 0) {
@@ -178,8 +174,6 @@ async function main() {
     console.log(`✅ ${messages.length}통 발송 완료`);
   }
 
-  // 발송이 0통이어도 처리한 묶음은 통보 완료로 찍는다. 안 산 번호의 낙첨은 보낼 내용이
-  // 없을 뿐 처리는 끝난 것이고, 안 찍으면 그 번호가 서버에서 영원히 안 지워진다.
   // PostgREST는 조건을 URL에 싣는다 - id 수백 개를 한 번에 넣으면 URL 길이 제한에 걸려
   // 통째로 400이 떨어진다(1250회 실측: 733건 → "Bad Request"). 그러면 발송은 됐는데 통보
   // 기록이 안 남아 다음 실행에서 같은 알림이 또 가고, 번호도 서버에서 안 지워진다.
