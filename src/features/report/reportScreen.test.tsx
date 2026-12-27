@@ -1,4 +1,4 @@
-import { act, fireEvent, render } from "@testing-library/react-native";
+import { fireEvent, render } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import ReportScreen from "../../../app/(app)/more/report";
 
@@ -19,7 +19,8 @@ const open = async (tickets: typeof mockTickets) => {
   mockPush.mockClear();
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
   const view = render(<QueryClientProvider client={client}><ReportScreen /></QueryClientProvider>);
-  await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+  // 정해진 시간만 기다리면 컴퓨터가 바쁠 때 실패한다 - 회차가 도착해 문구가 뜰 때까지 기다린다.
+  await view.findByText(/1회까지 반영/, {}, { timeout: 4000 });
   return view;
 };
 

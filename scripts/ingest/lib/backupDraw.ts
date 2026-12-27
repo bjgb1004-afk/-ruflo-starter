@@ -51,6 +51,23 @@ function parsePrizes(html: string): DrawPrizes | null {
   };
 }
 
+/**
+ * 이미 추첨한 진짜 결과인지. 이 사이트는 다음 회차 페이지를 추첨 전부터 열어 두고, 날짜만
+ * 다음 주로 바꾼 채 **지난 회차 번호를 그대로** 보여준다(2026-12-27 새벽, 1257회가 1256회
+ * 번호로 저장된 사고). 날짜만 보면 추첨 직후 아직 안 바뀐 페이지에 또 속으므로 번호도 견준다.
+ */
+export function isDrawnResult(
+  draw: NormalizedDraw,
+  previous: { numbers: readonly number[]; bonus: number } | null,
+  now: number = Date.now(),
+): boolean {
+  if (!(Date.parse(`${draw.drwNoDate}T20:35:00+09:00`) <= now)) return false;
+  // 견줄 지난 회차를 모르면 믿지 않는다. 늦는 것이 틀린 것보다 낫다.
+  if (!previous) return false;
+  const key = (numbers: readonly number[], bonus: number) => [...[...numbers].sort((a, b) => a - b), bonus].join();
+  return key(draw.numbers, draw.bnusNo) !== key(previous.numbers, previous.bonus);
+}
+
 /** 예비 출처라 실패해도 조용히 null이다 - 다음 시도에서 다시 본다. */
 export async function fetchBackupDraw(drwNo: number): Promise<NormalizedDraw | null> {
   try {

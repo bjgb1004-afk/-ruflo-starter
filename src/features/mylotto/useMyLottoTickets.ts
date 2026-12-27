@@ -71,6 +71,19 @@ function generateId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
+/**
+ * 2026-12-27에 1257회가 추첨 전에 1256회 번호로 잘못 채점됐다. 그때 찍힌 결과를 지워 진짜
+ * 추첨 뒤에 다시 맞춰보게 한다. 번호와 구매 정보는 그대로 둔다.
+ */
+export function clearWrongRound1257(tickets: Record<string, MyLottoTicket>): Record<string, MyLottoTicket> {
+  return Object.fromEntries(
+    Object.entries(tickets).map(([id, t]) => [
+      id,
+      t.drawNo === 1257 && t.checked ? { ...t, checked: false, rank: null, prizeAmount: 0 } : t,
+    ]),
+  );
+}
+
 export const useMyLottoTickets = create<MyLottoState>()(
   persist(
     (set, get) => ({
@@ -179,7 +192,11 @@ export const useMyLottoTickets = create<MyLottoState>()(
       // 데이터를 마이그레이션 없이 그대로 읽어버려 크래시나 조용한 데이터 손상으로 이어진다.
       // 지금 형태를 1로 고정해두고, 다음 스키마 변경부터는 반드시 version을 올리고
       // migrate()로 변환 경로를 명시한다.
-      version: 1,
+      version: 2,
+      migrate: (persisted, version) => {
+        const state = persisted as MyLottoState;
+        return version < 2 ? { ...state, tickets: clearWrongRound1257(state.tickets ?? {}) } : state;
+      },
     },
   ),
 );

@@ -1,4 +1,4 @@
-import { parseBackupDraw } from "./backupDraw";
+import { isDrawnResult, parseBackupDraw } from "./backupDraw";
 
 // 1256회 실측 페이지(2026-12-26 21:27)에서 읽는 부분만 남긴 것.
 const ball = (n: number) =>
@@ -45,4 +45,24 @@ it("금액이 아직 0이면 번호만 준다", () => {
   const draw = parseBackupDraw(page({ second: "0" }), 1256)!;
   expect(draw.numbers).toHaveLength(6);
   expect(draw.prizes).toBeNull();
+});
+
+describe("추첨이 끝난 결과만 믿는다", () => {
+  const draw = parseBackupDraw(page(), 1256)!;
+  const previous = { numbers: [4, 14, 16, 23, 31, 45], bonus: 27 };
+  const at = (iso: string) => Date.parse(iso);
+
+  it("추첨 뒤에 새 번호면 쓴다", () => {
+    expect(isDrawnResult(draw, previous, at("2026-12-26T20:50:00+09:00"))).toBe(true);
+  });
+  it("추첨 전이면 버린다", () => {
+    expect(isDrawnResult(draw, previous, at("2026-12-26T20:00:00+09:00"))).toBe(false);
+  });
+  it("추첨 뒤라도 지난 회차 번호 그대로면 버린다", () => {
+    const stale = { numbers: [...draw.numbers], bonus: draw.bnusNo };
+    expect(isDrawnResult(draw, stale, at("2026-12-26T20:50:00+09:00"))).toBe(false);
+  });
+  it("지난 회차를 모르면 버린다", () => {
+    expect(isDrawnResult(draw, null, at("2026-12-26T20:50:00+09:00"))).toBe(false);
+  });
 });

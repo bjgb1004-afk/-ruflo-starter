@@ -57,6 +57,9 @@ export function useAutoCheckTickets() {
           continue;
         }
         if (!draw) continue; // 아직 추첨 전 - 다음 방문 때 재시도
+        // 추첨 시각 전에 결과가 있으면 서버 자료가 틀린 것이다. checked는 한 번 찍히면 되돌아오지
+        // 않으므로 여기서 막는다(2026-12-27, 1257회가 추첨 전에 1256회 번호로 들어간 사고).
+        if (Date.parse(`${draw.draw_date}T20:35:00+09:00`) > Date.now()) continue;
 
         for (const t of unchecked) {
           if (t.drawNo !== drawNo) continue;

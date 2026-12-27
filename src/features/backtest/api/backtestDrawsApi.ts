@@ -94,9 +94,12 @@ export async function getDrawsForBacktest(): Promise<LottoDraw[]> {
     throw e;
   }
 
-  if (fresh.length === 0 && cached?.length) return cached;
+  // 다시 물어본 구간은 서버 답이 전부다. 서버에서 지운 회차(1257회가 추첨 전에 잘못 들어간
+  // 사고)가 폰에 남아 있지 않게, 저장분은 그 앞까지만 쓴다.
+  const kept = (cached ?? []).filter((d) => d.round <= lastRound);
+  if (fresh.length === 0 && kept.length > 0 && kept.length === cached?.length) return kept;
 
-  const merged = mergeDraws(cached ?? [], fresh);
+  const merged = mergeDraws(kept, fresh);
   await writeCachedDraws(merged);
   return merged;
 }

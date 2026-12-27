@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { LottoBall } from "@/components/LottoBall";
-import { colors, spacing, radius, cardShadow, numericFont } from "@/constants/theme";
+import { colors, spacing, radius, cardShadow } from "@/constants/theme";
 import { useResponsive, getResponsiveFontSize } from "@/utils/responsive";
 import { getDrawsForBacktest } from "@/features/backtest/api/backtestDrawsApi";
 import { upcomingDrawNo } from "@/features/generator/geniusGenerator";
@@ -181,7 +181,10 @@ function MissedPrizeCard({
     <View style={styles.card}>
       <Text style={styles.cardLabel}>💸 놓친 당첨금</Text>
       <Text style={styles.lead}>{result.from}회부터 매주 샀더라면, 내 번호 중 가장 많이 받았을 번호예요</Text>
-      <Text style={styles.amount}>{result.totalPrize.toLocaleString()}원</Text>
+      <Text style={styles.amount}>
+        {result.totalPrize.toLocaleString()}
+        <Text style={styles.amountUnit}>원</Text>
+      </Text>
       <View style={styles.balls}>
         {numbers.map((n) => (
           <LottoBall key={n} number={n} size="small" />
@@ -267,7 +270,16 @@ const styles = StyleSheet.create({
   },
   cardLabel: { fontSize: 13, fontWeight: "700", color: colors.textPrimary },
   lead: { fontSize: 15, lineHeight: 22, color: colors.textPrimary, marginTop: spacing.xs },
-  amount: { fontSize: 28, fontFamily: numericFont.bold, color: colors.primary },
+  // 은행 앱 잔액처럼: 폰 기본 글꼴, 굵고 진한 색, 자릿수 폭이 같은 숫자.
+  amount: {
+    fontSize: 30,
+    lineHeight: 38,
+    fontWeight: "800",
+    letterSpacing: -0.5,
+    fontVariant: ["tabular-nums"],
+    color: colors.textPrimary,
+  },
+  amountUnit: { fontSize: 22, fontWeight: "700" },
   balls: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginVertical: spacing.xs },
   link: { fontSize: 12, color: colors.primary, fontWeight: "600", marginTop: spacing.xs },
   rowLabel: {

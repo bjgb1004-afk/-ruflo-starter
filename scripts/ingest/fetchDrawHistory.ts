@@ -3,7 +3,7 @@
 //
 // 실행: npm run ingest:draws (GitHub Actions sync-data.yml에서 매일 1회 자동 실행)
 import { supabaseAdmin } from "./lib/supabaseAdmin";
-import { fetchBackupDraw } from "./lib/backupDraw";
+import { fetchBackupDraw, isDrawnResult } from "./lib/backupDraw";
 import { normalizeMirrorDraw, prizeColumns, type MirrorDrawResponse, type NormalizedDraw } from "./lib/mirrorDraw";
 import {
   fetchWinStoreRecords,
@@ -87,6 +87,16 @@ async function fetchLatestDraw(drwNo: number): Promise<NormalizedDraw | null> {
 
   const backup = await fetchBackupDraw(drwNo);
   if (!backup) return mirror;
+  const { data: previous, error } = await supabaseAdmin
+    .from("draw_history")
+    .select("winning_numbers, bonus_number")
+    .eq("draw_no", drwNo - 1)
+    .maybeSingle();
+  if (error) throw error;
+  if (!isDrawnResult(backup, previous && { numbers: previous.winning_numbers, bonus: previous.bonus_number })) {
+    console.log(`  ⏳ 회차 ${drwNo}: 예비 출처가 아직 지난 회차 번호를 보여준다 - 쓰지 않는다`);
+    return mirror;
+  }
   if (mirror && [...mirror.numbers, mirror.bnusNo].join() !== [...backup.numbers, backup.bnusNo].join()) {
     console.warn(`  ⚠️ 회차 ${drwNo}: 두 출처의 번호가 달라 예비 출처를 쓰지 않는다`);
     return mirror;

@@ -119,4 +119,13 @@ describe("useAutoCheckTickets", () => {
     await waitFor(() => expect(useMyLottoTickets.getState().tickets.t1!.checked).toBe(true));
     expect(mockMaybeRequestReview).not.toHaveBeenCalled();
   });
+
+  it("추첨일이 아직 안 된 결과는 서버에 있어도 믿지 않는다", async () => {
+    mockGetDrawByNo.mockResolvedValue({ ...draw1253, draw_date: "2999-01-02" });
+    renderHook(() => useAutoCheckTickets());
+
+    await waitFor(() => expect(mockGetDrawByNo).toHaveBeenCalled());
+    await act(async () => {});
+    expect(useMyLottoTickets.getState().tickets.t1!.checked).toBe(false);
+  });
 });

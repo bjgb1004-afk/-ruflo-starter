@@ -1,4 +1,4 @@
-import { useMyLottoTickets, isPurchased, type MyLottoTicket } from "./useMyLottoTickets";
+import { useMyLottoTickets, clearWrongRound1257, isPurchased, type MyLottoTicket } from "./useMyLottoTickets";
 
 // addTickets가 돌려주는 목록의 길이가 화면 문구("N게임 넣었어요")에 그대로 쓰인다. 건너뛴 걸
 // 세어버리면 아무것도 저장되지 않은 사람에게 "저장했어요"라고 말하게 된다. 번호까지 돌려주는
@@ -139,4 +139,16 @@ describe("같은 번호를 여러 장 산 용지", () => {
     expect(again).toEqual([]);
     expect(Object.values(useMyLottoTickets.getState().tickets)).toHaveLength(1);
   });
+});
+
+it("잘못 채점된 1257회만 추첨 전으로 되돌리고 번호와 다른 회차는 그대로 둔다", async () => {
+  const base = { savedAt: "", purchaseType: null, checked: true, rank: 5 as const, prizeAmount: 5000, purchased: true };
+  const wrong: MyLottoTicket = { ...base, id: "a", drawNo: 1257, numbers: [9, 10, 15, 1, 2, 3] };
+  const right: MyLottoTicket = { ...base, id: "b", drawNo: 1256, numbers: [9, 10, 15, 1, 2, 3] };
+  const fixed = { a: { ...wrong, checked: false, rank: null, prizeAmount: 0 }, b: right };
+  expect(clearWrongRound1257({ a: wrong, b: right })).toEqual(fixed);
+
+  // 버전을 올리면서 보관함이 통째로 비지 않는지도 본다.
+  const migrate = useMyLottoTickets.persist.getOptions().migrate!;
+  expect(await migrate({ tickets: { a: wrong, b: right } }, 1)).toEqual({ tickets: fixed });
 });
