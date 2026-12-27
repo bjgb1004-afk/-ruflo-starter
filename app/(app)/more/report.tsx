@@ -92,18 +92,28 @@ export default function ReportScreen() {
           report={report}
           onGenerate={() => router.push("/more/generator")}
           onScan={() => router.push("/scan")}
+          onTryNumbers={() => router.push("/replay")}
         />
       )}
       {report && stats && (
         <>
           <LastDrawCard report={report} stats={stats} onOpenVault={() => router.push("/mylotto")} />
-          {missed && missed.result.totalPrize > 0 && (
-            <MissedPrizeCard
-              missed={missed}
-              onOpen={() => router.push({ pathname: "/replay", params: { numbers: missed.numbers.join(",") } })}
-            />
-          )}
-          <NumberStatsCards drawNo={drawNo} stats={stats} period={period} onPeriodChange={setPeriod} />
+          <NumberStatsCards
+            drawNo={drawNo}
+            stats={stats}
+            period={period}
+            onPeriodChange={setPeriod}
+            // 실제 성적보다 먼저 나오면 "샀더라면" 금액이 진짜 당첨금으로 읽힌다.
+            afterChecks={
+              missed && missed.result.totalPrize > 0 ? (
+                <MissedPrizeCard
+                  missed={missed}
+                  onOpen={() => router.push({ pathname: "/replay", params: { numbers: missed.numbers.join(",") } })}
+                  onTryOther={() => router.push("/replay")}
+                />
+              ) : null
+            }
+          />
           <Pressable
             style={styles.cta}
             onPress={() => router.push("/more/generator")}
@@ -157,12 +167,20 @@ function LastDrawCard({
 }
 
 /** 놓친 당첨금 화면의 결과를 내 보관함 번호로 미리 보여준다. 금액 뒤에 변명을 붙이지 않고 "샀더라면"으로 말한다. */
-function MissedPrizeCard({ missed, onOpen }: { missed: MissedPrize; onOpen: () => void }) {
+function MissedPrizeCard({
+  missed,
+  onOpen,
+  onTryOther,
+}: {
+  missed: MissedPrize;
+  onOpen: () => void;
+  onTryOther: () => void;
+}) {
   const { numbers, result } = missed;
   return (
     <View style={styles.card}>
       <Text style={styles.cardLabel}>💸 놓친 당첨금</Text>
-      <Text style={styles.lead}>내 번호 중 이 번호를 {result.from}회부터 매주 샀더라면</Text>
+      <Text style={styles.lead}>{result.from}회부터 매주 샀더라면, 내 번호 중 가장 많이 받았을 번호예요</Text>
       <Text style={styles.amount}>{result.totalPrize.toLocaleString()}원</Text>
       <View style={styles.balls}>
         {numbers.map((n) => (
@@ -173,9 +191,14 @@ function MissedPrizeCard({ missed, onOpen }: { missed: MissedPrize; onOpen: () =
         {result.roundsPlayed.toLocaleString()}회 가운데 {result.hits.length}번 당첨
         {result.best ? ` · 최고 ${result.best.rank}등(${result.best.round}회)` : ""}
       </Text>
-      <Pressable onPress={onOpen} accessibilityRole="button" hitSlop={8}>
-        <Text style={styles.link}>회차별로 자세히 보기 ›</Text>
-      </Pressable>
+      <View style={styles.linkRow}>
+        <Pressable onPress={onOpen} accessibilityRole="button" hitSlop={8}>
+          <Text style={styles.link}>회차별로 자세히 보기 ›</Text>
+        </Pressable>
+        <Pressable onPress={onTryOther} accessibilityRole="button" hitSlop={8}>
+          <Text style={styles.link}>다른 번호도 넣어보기 ›</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -185,10 +208,12 @@ function EmptyVault({
   report,
   onGenerate,
   onScan,
+  onTryNumbers,
 }: {
   report: WeeklyReport;
   onGenerate: () => void;
   onScan: () => void;
+  onTryNumbers: () => void;
 }) {
   return (
     <>
@@ -203,6 +228,9 @@ function EmptyVault({
             <Text style={styles.secondaryText}>QR 찍기</Text>
           </Pressable>
         </View>
+        <Pressable style={styles.secondary} onPress={onTryNumbers} accessibilityRole="button">
+          <Text style={styles.secondaryText}>번호 6개 넣고 놓친 당첨금 보기</Text>
+        </Pressable>
       </View>
 
       <View style={styles.card}>
@@ -250,6 +278,7 @@ const styles = StyleSheet.create({
   },
   rowValue: { fontSize: 14, lineHeight: 21, color: colors.textPrimary },
   rowNote: { fontSize: 12, lineHeight: 18, color: colors.textSecondary },
+  linkRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: spacing.lg },
   buttonRow: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.sm },
   half: { flex: 1 },
   cta: {

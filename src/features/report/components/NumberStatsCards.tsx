@@ -23,12 +23,15 @@ export function NumberStatsCards({
   stats,
   period,
   onPeriodChange,
+  afterChecks,
 }: {
   /** 몇 회차 리포트인지. 아래쪽 비교표를 여는 기준이다. */
   drawNo: number;
   stats: NumberStats;
   period: number;
   onPeriodChange: (period: number) => void;
+  /** 실제 성적과 "넣을 게임" 다음, 비교표 앞에 끼울 카드. */
+  afterChecks?: ReactNode;
 }) {
   const actualLabel = `실제 ${stats.periodRounds.toLocaleString()}회`;
 
@@ -36,6 +39,7 @@ export function NumberStatsCards({
     <>
       <RecordCard stats={stats} />
       <ChecksCard stats={stats} />
+      {afterChecks}
 
       <View style={styles.card}>
         <Text style={styles.cardLabel}>비교할 기간</Text>
