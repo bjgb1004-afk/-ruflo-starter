@@ -2,9 +2,11 @@ import { Alert, Linking, StyleSheet, Switch, Text, View } from "react-native";
 import { colors, spacing, radius, cardShadow } from "@/constants/theme";
 import { useNotificationSettings } from "@/features/notifications/useNotificationSettings";
 import { setSajuMorningOn } from "../sajuMorning";
+import { MorningHourPicker } from "./MorningHourPicker";
 
 export function MorningSwitch() {
   const on = useNotificationSettings((s) => s.sajuMorning);
+  const hour = useNotificationSettings((s) => s.sajuMorningHour);
   const toggle = async (next: boolean) => {
     const done = await setSajuMorningOn(next, "saju").catch(() => true);
     if (done) return;
@@ -17,20 +19,21 @@ export function MorningSwitch() {
 
   return (
     <View style={styles.card}>
-      <View style={styles.texts}>
-        <Text style={styles.title}>아침마다 받기</Text>
-        <Text style={styles.sub}>월~금 아침 8시에 오늘 내 사주를 알려드려요. 누르면 번호도 바로 보여요.</Text>
+      <View style={styles.row}>
+        <View style={styles.texts}>
+          <Text style={styles.title}>아침마다 받기</Text>
+          <Text style={styles.sub}>월~금 아침 {hour}시에 오늘 내 사주를 알려드려요. 누르면 번호도 바로 보여요.</Text>
+        </View>
+        <Switch value={on} onValueChange={toggle} accessibilityLabel="아침마다 받기" />
       </View>
-      <Switch value={on} onValueChange={toggle} accessibilityLabel="아침마다 받기" />
+      <MorningHourPicker />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  row: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   card: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
     backgroundColor: colors.surface,
     borderRadius: radius.md,
     padding: spacing.lg,

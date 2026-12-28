@@ -1,7 +1,7 @@
 import * as Notifications from "expo-notifications";
 import { useNotificationSettings } from "@/features/notifications/useNotificationSettings";
 import { chartOf } from "./sajuNumbers";
-import { cancelSajuMorning, dayReading, morningNotices, scheduleSajuMorning, setSajuMorningOn } from "./sajuMorning";
+import { cancelSajuMorning, dayReading, morningNotices, scheduleSajuMorning, setSajuMorningHour, setSajuMorningOn } from "./sajuMorning";
 import { useBirthProfile } from "./useBirthProfile";
 
 jest.mock("@react-native-async-storage/async-storage", () =>
@@ -25,7 +25,7 @@ const schedule = Notifications.scheduleNotificationAsync as jest.Mock;
 beforeEach(() => {
   jest.clearAllMocks();
   useBirthProfile.setState({ birth });
-  useNotificationSettings.setState({ sajuMorning: true });
+  useNotificationSettings.setState({ sajuMorning: true, sajuMorningHour: 8 });
 });
 
 it("2주 안의 월~금 한국 아침 8시에만, 이미 지난 오늘은 빼고 건다", () => {
@@ -70,6 +70,22 @@ it("권한을 거절하면 켜지지 않는다", async () => {
   (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValueOnce({ granted: false });
   expect(await setSajuMorningOn(true, "saju")).toBe(false);
   expect(useNotificationSettings.getState().sajuMorning).toBe(false);
+});
+
+it("시각을 바꾸면 옛 예약을 먼저 지우고 새 시각으로 건다. 연달아 바꿔도 마지막 것이 남는다", async () => {
+  jest.useFakeTimers({ now: new Date("2026-12-27T22:30:00Z"), doNotFake: ["nextTick", "setImmediate"] }); // 월 07:30 KST
+  const pending = new Map<string, Date>([["saju-morning-2026-12-28", new Date("2026-12-27T23:00:00Z")]]);
+  (Notifications.getAllScheduledNotificationsAsync as jest.Mock).mockImplementation(async () =>
+    [...pending.keys()].map((identifier) => ({ identifier })),
+  );
+  (Notifications.cancelScheduledNotificationAsync as jest.Mock).mockImplementation(async (id) => pending.delete(id));
+  schedule.mockImplementation(async (r) => pending.set(r.identifier, r.trigger.date));
+
+  await Promise.all([setSajuMorningHour(9), setSajuMorningHour(7)]);
+  jest.useRealTimers();
+  expect(pending.has("saju-morning-2026-12-28")).toBe(false);
+  expect(pending.size).toBe(9);
+  for (const date of pending.values()) expect(date.toISOString()).toMatch(/T22:00:00/);
 });
 
 it("끄면 사주 알림만 지운다", async () => {

@@ -37,6 +37,7 @@ import {
   cancelReportWeeklyReminder,
   scheduleReportWeeklyReminder,
 } from "@/features/report/reportReminder";
+import { MorningHourPicker } from "@/features/saju/components/MorningHourPicker";
 import { setSajuMorningOn } from "@/features/saju/sajuMorning";
 import { useBirthProfile } from "@/features/saju/useBirthProfile";
 import { ADMIN_EMAILS, PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from "@/constants/config";
@@ -380,11 +381,12 @@ export default function SettingsScreen() {
               아침 사주 알림
             </Text>
             <Text style={[styles.toggleSubtitle, { fontSize: getResponsiveFontSize(12, breakpoint) }]}>
-              월~금 아침 8시, 오늘 내 사주를 알려드려요. 생일을 먼저 넣어야 해요
+              월~금 아침 고른 시각에 오늘 내 사주를 알려드려요. 생일을 먼저 넣어야 해요
             </Text>
           </View>
           <Switch value={sajuMorning} onValueChange={handleToggleSajuMorning} />
         </View>
+        <MorningHourPicker />
       </View>
 
       {/* 스캔 설정 */}
