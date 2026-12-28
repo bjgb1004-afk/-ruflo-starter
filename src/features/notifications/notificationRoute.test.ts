@@ -19,6 +19,7 @@ describe("notificationRoute", () => {
     expect(notificationRoute(undefined, "spitto-weekly")).toBe("/more/spitto");
     expect(notificationRoute(null, "ranking-weekly")).toBe("/ranking");
     expect(notificationRoute(null, "report-weekly")).toBe("/more/report");
+    expect(notificationRoute(null, "saju-morning-2026-12-29")).toBe("/more/saju");
     expect(notificationRoute(null, "0:1766600000%abc")).toBe("/mylotto");
   });
 

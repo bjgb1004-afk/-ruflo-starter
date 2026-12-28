@@ -64,7 +64,7 @@ it("예약 알림에는 data를 달지 않는다", async () => {
   expect(schedule).toHaveBeenCalledTimes(2);
   for (const [request] of schedule.mock.calls) expect(request.content).not.toHaveProperty("data");
 
-  for (const file of ["spitto/weeklyReminder.ts", "stores/rankingWeeklyReminder.ts", "report/reportReminder.ts"]) {
+  for (const file of ["spitto/weeklyReminder.ts", "stores/rankingWeeklyReminder.ts", "report/reportReminder.ts", "saju/sajuMorning.ts"]) {
     expect(fs.readFileSync(path.join(__dirname, "..", file), "utf8")).not.toMatch(/^\s*data:/m);
   }
 });

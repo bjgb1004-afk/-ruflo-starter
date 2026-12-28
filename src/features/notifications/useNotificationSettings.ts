@@ -45,6 +45,10 @@ interface NotificationSettingsState {
    * 차 있다(스피또 금요일, 추첨 토요일, 명당랭킹 일요일).
    */
   reportWeekday: number;
+  /** 월~금 아침 8시 사주 알림(saju/sajuMorning.ts). 새 알림이라 기본 false다 - 이유는 위와 같다. */
+  sajuMorning: boolean;
+  /** 홈의 "아침마다 내 사주" 안내 줄을 보여줄지. 닫으면 다시 안 나온다. */
+  showSajuMorningCard: boolean;
   setSpittoWeekly: (v: boolean) => void;
   setRankingWeekly: (v: boolean) => void;
   setDrawAlerts: (v: boolean) => void;
@@ -52,6 +56,8 @@ interface NotificationSettingsState {
   setWeeklyDrawReminder: (v: boolean) => void;
   setReportWeekly: (v: boolean) => void;
   setReportWeekday: (v: number) => void;
+  setSajuMorning: (v: boolean) => void;
+  hideSajuMorningCard: () => void;
 }
 
 export const useNotificationSettings = create<NotificationSettingsState>()(
@@ -64,6 +70,8 @@ export const useNotificationSettings = create<NotificationSettingsState>()(
       weeklyDrawReminder: false,
       reportWeekly: false,
       reportWeekday: 4,
+      sajuMorning: false,
+      showSajuMorningCard: true,
       setSpittoWeekly: (v) => set({ spittoWeekly: v }),
       setRankingWeekly: (v) => set({ rankingWeekly: v }),
       setDrawAlerts: (v) => set({ drawAlerts: v }),
@@ -71,6 +79,8 @@ export const useNotificationSettings = create<NotificationSettingsState>()(
       setWeeklyDrawReminder: (v) => set({ weeklyDrawReminder: v }),
       setReportWeekly: (v) => set({ reportWeekly: v }),
       setReportWeekday: (v) => set({ reportWeekday: v }),
+      setSajuMorning: (v) => set({ sajuMorning: v }),
+      hideSajuMorningCard: () => set({ showSajuMorningCard: false }),
     }),
     {
       name: "notification-settings",

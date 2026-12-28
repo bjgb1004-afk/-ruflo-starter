@@ -11,6 +11,8 @@ import { VaultDrawCard } from "@/features/mylotto/components/VaultDrawCard";
 import { computeHomeResult, nextDrawLabel, type HomeResult } from "@/features/mylotto/homeResult";
 import { groupTicketsByDraw, type TicketGroup } from "@/features/mylotto/groupTickets";
 import { useMyLottoTickets } from "@/features/mylotto/useMyLottoTickets";
+import { useNotificationSettings } from "@/features/notifications/useNotificationSettings";
+import { useHydrated } from "@/lib/useHydrated";
 import { colors, spacing, radius, cardShadow, numericFont } from "@/constants/theme";
 
 // 홈에 미리 보여줄 회차 수. 전부 펼치면 보관함 화면(/mylotto)과 같아져서 홈이 끝없이 길어진다.
@@ -119,6 +121,11 @@ export default function HomeScreen() {
     ).length;
   }, [coords, homeSummary]);
 
+  // 이미 켰거나 닫은 사람에게는 안 보인다. 저장값을 읽기 전에는 그리지 않는다(깜빡임 방지).
+  const settingsReady = useHydrated(useNotificationSettings);
+  const showSajuCard = useNotificationSettings((s) => s.showSajuMorningCard && !s.sajuMorning) && settingsReady;
+  const hideSajuCard = useNotificationSettings((s) => s.hideSajuMorningCard);
+
   const previewGroups = useMemo(() => groupTicketsByDraw(tickets).slice(0, VAULT_PREVIEW_GROUPS), [tickets]);
   const previewDrawNos = useMemo(() => previewGroups.map((g) => g.drawNo), [previewGroups]);
   const drawsByNo = useDrawsByNo(previewDrawNos);
@@ -226,6 +233,19 @@ export default function HomeScreen() {
           </View>
           <Text style={styles.linkCardArrow}>›</Text>
         </Pressable>
+
+        {showSajuCard && (
+          <Pressable style={styles.linkCard} onPress={() => router.push("/more/saju")}>
+            <Text style={styles.linkCardIcon}>🔮</Text>
+            <View style={styles.linkCardTexts}>
+              <Text style={styles.linkCardTitle}>아침마다 오늘 내 사주</Text>
+              <Text style={styles.linkCardSub}>생일만 넣으면 사주와 번호 1줄을 받아요</Text>
+            </View>
+            <Pressable hitSlop={12} onPress={hideSajuCard} accessibilityRole="button" accessibilityLabel="사주 안내 닫기">
+              <Text style={styles.linkCardClose}>✕</Text>
+            </Pressable>
+          </Pressable>
+        )}
 
         <View style={styles.vaultHeader}>
           <Text style={styles.vaultTitle}>🎟️ 내 복권 보관함</Text>
@@ -343,6 +363,7 @@ const styles = StyleSheet.create({
   linkCardTexts: { flex: 1 },
   linkCardTitle: { fontSize: 15, fontWeight: "800", color: colors.textPrimary },
   linkCardSub: { fontSize: 11, color: colors.textMuted },
+  linkCardClose: { fontSize: 16, color: colors.textMuted },
   linkCardArrow: { fontSize: 18, fontWeight: "700", color: colors.primary },
 
   vaultHeader: {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ScrollView, View, Text, Pressable, StyleSheet, Share } from "react-native";
+import { AppState, ScrollView, View, Text, Pressable, StyleSheet, Share } from "react-native";
 import { useRouter } from "expo-router";
 import { usePreventRemove } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -25,6 +25,9 @@ import { useSajuDaily } from "@/features/saju/useSajuDaily";
 import { DrawOptionsCard } from "@/features/saju/components/DrawOptionsCard";
 import { LockedModeCard } from "@/features/saju/components/LockedModeCard";
 import { LuckyCard } from "@/features/saju/components/LuckyCard";
+import { MorningSwitch } from "@/features/saju/components/MorningSwitch";
+import { TodayCard } from "@/features/saju/components/TodayCard";
+import { dayReading, scheduleSajuMorning } from "@/features/saju/sajuMorning";
 import {
   SAJU_MODES,
   birthKeyOf,
@@ -37,7 +40,6 @@ import {
   type SajuOptions,
 } from "@/features/saju/sajuNumbers";
 import type { Chart } from "@/features/saju/engine/chart";
-import { dayFortune } from "@/features/saju/engine/daily";
 import { ELEMENTS, analyzeElements, type ElementProfile } from "@/features/saju/engine/elements";
 import { ELEMENT_HANJA, pillarText } from "@/features/saju/engine/ganzhi";
 
@@ -54,8 +56,8 @@ import { ELEMENT_HANJA, pillarText } from "@/features/saju/engine/ganzhi";
 // 2026-12-23에 뽑기 방식을 늘리고(재물운·귀인·부족한 기운·올해 운), 넣을 번호/뺄 번호와 번호 아래에 "사러 가기 좋은 날·시간"을
 // 붙였다. 방식을 바꿔도 앞서 뽑은 번호는 그대로 남는다(useSajuDaily가 방식별로 기억한다).
 //
-// 번호보다 원국(사주 네 기둥·오행)을 먼저 깐다. "이건 네 사주다"를 먼저 박아야 뒤의 번호가
-// 내 얘기로 읽힌다. **가짜 로딩은 쓰지 않는다** - 계산은 즉시 끝나고 여기 적히는 건 전부
+// 번호보다 오늘 풀이를 먼저 깐다. "이건 네 사주다"를 먼저 박아야 뒤의 번호가 내 얘기로 읽힌다.
+// **가짜 로딩은 쓰지 않는다** - 계산은 즉시 끝나고 여기 적히는 건 전부
 // 실제 계산값이다(경쟁앱 점신은 기다림을 지어내 광고를 끼우지만, 체류를 늘려도 우리 배너는
 // 루트 한 곳이라 노출이 안 는다).
 const SAJU_SOURCE = "saju";
@@ -64,8 +66,18 @@ export default function SajuScreen() {
   const router = useRouter();
   const { breakpoint } = useResponsive();
   const insets = useSafeAreaInsets();
-  const drawNo = useMemo(() => upcomingDrawNo(), []);
-  const dateKey = useMemo(() => kstDateKey(), []);
+  // 이 화면을 켜둔 채 밤이 지나고 아침 알림을 누르면 화면이 새로 열리지 않는다. 돌아올 때마다
+  // 날짜를 다시 읽지 않으면 어제 사주와 어제 번호가 뜬다.
+  const [dateKey, setDateKey] = useState(() => kstDateKey());
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "active") setDateKey(kstDateKey());
+    });
+    return () => sub.remove();
+  }, []);
+  // 회차는 날짜가 바뀔 때만 다시 센다.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const drawNo = useMemo(() => upcomingDrawNo(), [dateKey]);
 
   const birth = useBirthProfile((s) => s.birth);
   const setBirth = useBirthProfile((s) => s.setBirth);
@@ -78,6 +90,11 @@ export default function SajuScreen() {
   // 고치는 중의 뒤로가기(폰 버튼·상단 화살표·밀기)는 화면을 나가지 않고 내 사주로 돌아간다.
   usePreventRemove(editing, () => setEditing(false));
   const [mode, setMode] = useState<SajuMode>("today");
+  useEffect(() => setMode("today"), [dateKey]);
+  // 생일을 고치면 걸어둔 알림도 새 사주로 바꾼다.
+  useEffect(() => {
+    scheduleSajuMorning().catch(() => {});
+  }, [birth, dateKey]);
 
   // 방식은 월요일부터 하루에 하나씩 무료로 열린다. 광고를 한 편 보면(더 뽑기든 미리 열기든)
   // 그날은 전부 열린다. 5분이 끝났다고 다시 잠그면 방금 뽑은 번호가 눈앞에서 사라진다.
@@ -100,6 +117,7 @@ export default function SajuScreen() {
   // 생일이 안 바뀌면 원국도 안 바뀐다 - 태어난 순간으로 고정이라 매번 다시 셀 이유가 없다.
   const chart = useMemo(() => (birth ? chartOf(birth) : null), [birth]);
   const birthKey = useMemo(() => (birth ? birthKeyOf(birth) : ""), [birth]);
+  const reading = useMemo(() => (chart ? dayReading(chart, dateKey) : null), [chart, dateKey]);
   const profile = useMemo(() => (chart ? analyzeElements(chart) : null), [chart]);
 
   const options: SajuOptions = useMemo(() => ({ mode, include, exclude }), [mode, include, exclude]);
@@ -152,7 +170,7 @@ export default function SajuScreen() {
       style={styles.container}
       contentContainerStyle={[styles.content, { paddingBottom: spacing.xl + insets.bottom }]}
     >
-      {!birth || !chart || !profile ? (
+      {!birth || !chart || !profile || !reading ? (
         <>
           <View style={styles.header}>
             <Text style={[styles.title, { fontSize: getResponsiveFontSize(20, breakpoint) }]}>내 사주 번호</Text>
@@ -180,7 +198,16 @@ export default function SajuScreen() {
         </>
       ) : (
         <>
-          <SajuHeader chart={chart} profile={profile} drawNo={drawNo} dateKey={dateKey} breakpoint={breakpoint} />
+          <View style={styles.header}>
+            <Text style={[styles.title, { fontSize: getResponsiveFontSize(20, breakpoint) }]}>
+              {drawNo}회 내 사주 번호
+            </Text>
+            <Text style={styles.subtitle}>
+              오늘({dateKey}) 일진은 {pillarText(reading.fortune.pillar)}일 · 나에게 {reading.fortune.grade}이에요.
+            </Text>
+          </View>
+          {/* 아침 알림을 누르고 온 사람이 찾는 것은 풀이와 번호다. 원국은 번호 아래로 내렸다. */}
+          <TodayCard reading={reading} />
           <DrawOptionsCard
             mode={mode}
             onModeChange={setMode}
@@ -210,6 +237,8 @@ export default function SajuScreen() {
               onShare={share}
             />
           )}
+          <MorningSwitch />
+          <ChartCard chart={chart} profile={profile} />
           <LuckyCard
             chart={chart}
             profile={profile}
@@ -230,64 +259,36 @@ export default function SajuScreen() {
   );
 }
 
-/** 번호보다 먼저 "이건 네 사주다"를 깐다. 전부 실제 계산값이다. 뽑기 방식과 상관없이 같다. */
-function SajuHeader({
-  chart,
-  profile,
-  drawNo,
-  dateKey,
-  breakpoint,
-}: {
-  chart: Chart;
-  profile: ElementProfile;
-  drawNo: number;
-  dateKey: string;
-  breakpoint: "small" | "medium" | "large";
-}) {
-  const today = useMemo(() => {
-    const [year, month, day] = dateKey.split("-").map(Number);
-    return dayFortune(chart, { year, month, day });
-  }, [chart, dateKey]);
-
+/** 내 사주 네 기둥과 오행. 전부 실제 계산값이고 뽑기 방식과 상관없이 같다. */
+function ChartCard({ chart, profile }: { chart: Chart; profile: ElementProfile }) {
   return (
-    <>
-      <View style={styles.header}>
-        <Text style={[styles.title, { fontSize: getResponsiveFontSize(20, breakpoint) }]}>
-          {drawNo}회 내 사주 번호
-        </Text>
-        <Text style={styles.subtitle}>
-          오늘({dateKey}) 일진은 {pillarText(today.pillar)}일 · 나에게 {today.score}점, {today.grade}이에요.
-        </Text>
+    <View style={styles.card}>
+      <Text style={styles.cardLabel}>내 사주</Text>
+      <View style={styles.pillars}>
+        {[
+          { label: "년", pillar: pillarText(chart.year) },
+          { label: "월", pillar: pillarText(chart.month) },
+          { label: "일", pillar: pillarText(chart.day) },
+          { label: "시", pillar: chart.hour ? pillarText(chart.hour) : "모름" },
+        ].map((p) => (
+          <View key={p.label} style={styles.pillar}>
+            <Text style={styles.pillarLabel}>{p.label}</Text>
+            <Text style={styles.pillarValue}>{p.pillar}</Text>
+          </View>
+        ))}
       </View>
-
-      <View style={styles.card}>
-        <Text style={styles.cardLabel}>내 사주</Text>
-        <View style={styles.pillars}>
-          {[
-            { label: "년", pillar: pillarText(chart.year) },
-            { label: "월", pillar: pillarText(chart.month) },
-            { label: "일", pillar: pillarText(chart.day) },
-            { label: "시", pillar: chart.hour ? pillarText(chart.hour) : "모름" },
-          ].map((p) => (
-            <View key={p.label} style={styles.pillar}>
-              <Text style={styles.pillarLabel}>{p.label}</Text>
-              <Text style={styles.pillarValue}>{p.pillar}</Text>
-            </View>
-          ))}
-        </View>
-        {!chart.timeKnown && <Text style={styles.note}>태어난 시간을 몰라 년·월·일 세 기둥으로 봤어요.</Text>}
-        <Text style={styles.line}>
-          오행 {ELEMENTS.map((e) => `${e} ${Math.round(profile.ratios[e] * 100)}%`).join(" · ")}
+      {!chart.timeKnown && <Text style={styles.note}>태어난 시간을 몰라 년·월·일 세 기둥으로 봤어요.</Text>}
+      <Text style={styles.line}>
+        오행 {ELEMENTS.map((e) => `${e} ${Math.round(profile.ratios[e] * 100)}%`).join(" · ")}
+      </Text>
+      <Text style={styles.line}>
+        나에게 필요한 기운은{" "}
+        <Text style={styles.strong}>
+          {profile.favorable}({ELEMENT_HANJA[profile.favorable]})
         </Text>
-        <Text style={styles.line}>
-          나에게 필요한 기운은{" "}
-          <Text style={styles.strong}>
-            {profile.favorable}({ELEMENT_HANJA[profile.favorable]})
-          </Text>
-          이에요.
-        </Text>
-      </View>
-    </>
+        이에요.
+      </Text>
+    </View>
   );
 }
 

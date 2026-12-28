@@ -18,6 +18,7 @@ const BY_TYPE: Record<string, string> = {
   "spitto-weekly": "/more/spitto",
   "ranking-weekly": "/ranking",
   "report-weekly": "/more/report",
+  "saju-morning": "/more/saju",
 };
 
 /** 알림의 종류. data.type이 없으면 identifier로 알아내고, 둘 다 아니면 옛 서버 결과 푸시다. */
@@ -25,6 +26,7 @@ export function notificationType(data: unknown, identifier: string): string {
   const type = (data as { type?: unknown } | null | undefined)?.type;
   if (typeof type === "string") return type;
   if (/^draw-reminder-\d+$/.test(identifier)) return "draw-reminder";
+  if (identifier.startsWith("saju-morning-")) return "saju-morning";
   return identifier in BY_TYPE ? identifier : "draw-result";
 }
 

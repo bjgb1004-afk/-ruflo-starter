@@ -37,6 +37,8 @@ import {
   cancelReportWeeklyReminder,
   scheduleReportWeeklyReminder,
 } from "@/features/report/reportReminder";
+import { setSajuMorningOn } from "@/features/saju/sajuMorning";
+import { useBirthProfile } from "@/features/saju/useBirthProfile";
 import { ADMIN_EMAILS, PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from "@/constants/config";
 import { colors } from "@/constants/theme";
 import { logEvent } from "@/lib/analytics";
@@ -64,6 +66,7 @@ export default function SettingsScreen() {
   const setReportWeekly = useNotificationSettings((s) => s.setReportWeekly);
   const reportWeekday = useNotificationSettings((s) => s.reportWeekday);
   const setReportWeekday = useNotificationSettings((s) => s.setReportWeekday);
+  const sajuMorning = useNotificationSettings((s) => s.sajuMorning);
   const drawAlerts = useNotificationSettings((s) => s.drawAlerts);
   const setDrawAlerts = useNotificationSettings((s) => s.setDrawAlerts);
   const weeklyDrawReminder = useNotificationSettings((s) => s.weeklyDrawReminder);
@@ -151,6 +154,19 @@ export default function SettingsScreen() {
       else cancelReportWeeklyReminder();
     },
     [setReportWeekly],
+  );
+
+  // 생일이 없으면 보낼 사주가 없다. 켜진 척하지 않고 생일을 넣는 화면으로 보낸다.
+  const handleToggleSajuMorning = useCallback(
+    async (v: boolean) => {
+      if (v && !useBirthProfile.getState().birth) {
+        router.push("/more/saju");
+        return;
+      }
+      await setSajuMorningOn(v, "settings").catch(() => {});
+      refreshPermission();
+    },
+    [router, refreshPermission],
   );
 
   // 요일을 바꾸면 먼저 지우고 다시 건다 - 안 지우면 바꾸기 전 요일 예약이 그대로 남아 운다.
@@ -358,6 +374,17 @@ export default function SettingsScreen() {
             ))}
           </View>
         )}
+        <View style={styles.toggleRow}>
+          <View style={styles.toggleTextGroup}>
+            <Text style={[styles.toggleTitle, { fontSize: getResponsiveFontSize(14, breakpoint) }]}>
+              아침 사주 알림
+            </Text>
+            <Text style={[styles.toggleSubtitle, { fontSize: getResponsiveFontSize(12, breakpoint) }]}>
+              월~금 아침 8시, 오늘 내 사주를 알려드려요. 생일을 먼저 넣어야 해요
+            </Text>
+          </View>
+          <Switch value={sajuMorning} onValueChange={handleToggleSajuMorning} />
+        </View>
       </View>
 
       {/* 스캔 설정 */}
