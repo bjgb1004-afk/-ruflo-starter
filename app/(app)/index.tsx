@@ -11,6 +11,7 @@ import { VaultDrawCard } from "@/features/mylotto/components/VaultDrawCard";
 import { computeHomeResult, nextDrawLabel, type HomeResult } from "@/features/mylotto/homeResult";
 import { groupTicketsByDraw, type TicketGroup } from "@/features/mylotto/groupTickets";
 import { useMyLottoTickets } from "@/features/mylotto/useMyLottoTickets";
+import { homeMenuItems, useHomeMenu } from "@/features/menu/useHomeMenu";
 import { useNotificationSettings } from "@/features/notifications/useNotificationSettings";
 import { useHydrated } from "@/lib/useHydrated";
 import { colors, spacing, radius, cardShadow, numericFont } from "@/constants/theme";
@@ -123,7 +124,15 @@ export default function HomeScreen() {
 
   // 이미 켰거나 닫은 사람에게는 안 보인다. 저장값을 읽기 전에는 그리지 않는다(깜빡임 방지).
   const settingsReady = useHydrated(useNotificationSettings);
-  const showSajuCard = useNotificationSettings((s) => s.showSajuMorningCard && !s.sajuMorning) && settingsReady;
+  const homeMenuKeys = useHomeMenu((s) => s.keys);
+  const homeMenuReady = useHydrated(useHomeMenu);
+  // 저장된 선택을 읽기 전에 기본 카드를 그리면, 뺀 카드가 잠깐 보였다 사라진다.
+  const menuCards = homeMenuReady ? homeMenuItems(homeMenuKeys) : [];
+  // 사주 카드를 직접 띄운 사람에게 사주 안내 줄까지 보여주면 같은 곳으로 가는 줄이 둘이다.
+  const showSajuCard =
+    useNotificationSettings((s) => s.showSajuMorningCard && !s.sajuMorning) &&
+    settingsReady &&
+    !homeMenuKeys.includes("saju");
   const hideSajuCard = useNotificationSettings((s) => s.hideSajuMorningCard);
 
   const previewGroups = useMemo(() => groupTicketsByDraw(tickets).slice(0, VAULT_PREVIEW_GROUPS), [tickets]);
@@ -212,27 +221,17 @@ export default function HomeScreen() {
           <Text style={styles.scanButtonText}>QR로 당첨확인</Text>
         </Pressable>
 
-        <Pressable style={styles.linkCard} onPress={() => router.push("/map")}>
-          <Text style={styles.linkCardIcon}>🗺️</Text>
-          <View style={styles.linkCardTexts}>
-            <Text style={styles.linkCardTitle}>내 주변 명당</Text>
-            <Text style={styles.linkCardSub}>1등 나온 판매점 지도로 보기</Text>
-          </View>
-          <Text style={styles.linkCardArrow}>›</Text>
-        </Pressable>
-
-        {/* 로또 앱에서 제일 많이 눌리는 기능인데 더보기 안 여섯 번째에 있었다(2026-12-05
-            실기기 확인). 이름도 "천재들의 한수"라 그것만 보고는 번호 생성기인 줄 모른다 -
-            홈에서는 기능 이름을 앞에 두고 별명을 설명으로 내린다. 바로 아래가 보관함이라
-            "뽑아서 보관함에 넣는다"는 흐름이 그대로 읽힌다. */}
-        <Pressable style={styles.linkCard} onPress={() => router.push("/more/generator")}>
-          <Text style={styles.linkCardIcon}>🎲</Text>
-          <View style={styles.linkCardTexts}>
-            <Text style={styles.linkCardTitle}>번호 생성기</Text>
-            <Text style={styles.linkCardSub}>천재들의 한수 · 뽑아서 보관함에 저장</Text>
-          </View>
-          <Text style={styles.linkCardArrow}>›</Text>
-        </Pressable>
+        {/* 무엇을 띄울지는 유저가 고른다(/more/home-menu). 처음엔 지도와 번호 생성기다. */}
+        {menuCards.map((m) => (
+          <Pressable key={m.key} style={styles.linkCard} onPress={() => router.push(m.href)}>
+            <Text style={styles.linkCardIcon}>{m.emoji}</Text>
+            <View style={styles.linkCardTexts}>
+              <Text style={styles.linkCardTitle}>{m.label}</Text>
+              <Text style={styles.linkCardSub}>{m.sub}</Text>
+            </View>
+            <Text style={styles.linkCardArrow}>›</Text>
+          </Pressable>
+        ))}
 
         {showSajuCard && (
           <Pressable style={styles.linkCard} onPress={() => router.push("/more/saju")}>
@@ -246,6 +245,15 @@ export default function HomeScreen() {
             </Pressable>
           </Pressable>
         )}
+
+        <Pressable
+          style={styles.menuEdit}
+          hitSlop={8}
+          onPress={() => router.push("/more/home-menu")}
+          accessibilityRole="button"
+        >
+          <Text style={styles.vaultMore}>홈 메뉴 바꾸기 ›</Text>
+        </Pressable>
 
         <View style={styles.vaultHeader}>
           <Text style={styles.vaultTitle}>🎟️ 내 복권 보관함</Text>
@@ -365,6 +373,8 @@ const styles = StyleSheet.create({
   linkCardSub: { fontSize: 11, color: colors.textMuted },
   linkCardClose: { fontSize: 16, color: colors.textMuted },
   linkCardArrow: { fontSize: 18, fontWeight: "700", color: colors.primary },
+
+  menuEdit: { alignSelf: "flex-end" },
 
   vaultHeader: {
     flexDirection: "row",

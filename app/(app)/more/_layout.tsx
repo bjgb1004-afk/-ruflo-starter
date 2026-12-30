@@ -27,6 +27,7 @@ export default function MoreLayout() {
       <Stack.Screen name="spitto" options={{ title: "스피또 현황" }} />
       <Stack.Screen name="favorites" options={{ title: "즐겨찾기" }} />
       <Stack.Screen name="stats" options={{ title: "회차별 당첨현황" }} />
+      <Stack.Screen name="home-menu" options={{ title: "홈 메뉴 바꾸기" }} />
       <Stack.Screen name="settings" options={{ title: "앱 설정" }} />
     </Stack>
   );
