@@ -24,8 +24,8 @@ export interface MyLottoTicket {
   checked: boolean;
   rank: WinRank;
   prizeAmount: number;
-  // 실제로 돈을 내고 산 것인지. QR 스캔·번호 직접 입력은 true, 생성기나 놓친 당첨금 화면에서
-  // "이 번호 저장"한 것은 false다. 섞어두면 안 산 번호까지 구매액에 들어가 수익률이 거짓이 된다.
+  // 실제로 돈을 내고 산 것인지. QR 스캔만 true고, 생성기·놓친 당첨금·번호 직접 입력에서
+  // 저장한 것은 false다(직접 입력은 2026-12-30부터). 섞어두면 안 산 번호까지 구매액에 들어가 수익률이 거짓이 된다.
   // 이 필드가 생기기 전에 저장된 티켓은 undefined인데, 그때는 스캔·직접입력이 주된 경로였으므로
   // 산 것으로 본다(isPurchased 참고).
   purchased?: boolean;

@@ -26,26 +26,45 @@ function ballColor(n: number): string {
 
 interface Props {
   selected: readonly number[];
-  onChange: (next: number[]) => void;
+  onChange?: (next: number[]) => void;
   /** 고를 수 있는 개수. 다 차면 나머지 칸은 눌러도 안 들어간다. */
   max?: number;
+  /** 줄을 그어 보여줄 번호(직접 뺀 번호). */
+  crossed?: readonly number[];
+  /** 흐리게 보여줄 번호(다른 조건으로 빠진 번호). */
+  faded?: readonly number[];
+  /** 주면 고르고 빼는 일을 부르는 쪽이 정한다. onChange는 안 불린다. */
+  onPressNumber?: (n: number) => void;
 }
 
-export const NumberPicker = memo(function NumberPicker({ selected, onChange, max = 6 }: Props) {
+const NONE: readonly number[] = [];
+
+export const NumberPicker = memo(function NumberPicker({
+  selected,
+  onChange,
+  max = 6,
+  crossed = NONE,
+  faded = NONE,
+  onPressNumber,
+}: Props) {
   const { breakpoint } = useResponsive();
   const size = breakpoint === "small" ? 40 : 44;
   const full = selected.length >= max;
 
   const toggle = useCallback(
     (n: number) => {
+      if (onPressNumber) {
+        onPressNumber(n);
+        return;
+      }
       if (selected.includes(n)) {
-        onChange(selected.filter((x) => x !== n));
+        onChange?.(selected.filter((x) => x !== n));
         return;
       }
       if (selected.length >= max) return;
-      onChange([...selected, n].sort((a, b) => a - b));
+      onChange?.([...selected, n].sort((a, b) => a - b));
     },
-    [selected, onChange, max],
+    [selected, onChange, max, onPressNumber],
   );
 
   return (
@@ -55,22 +74,24 @@ export const NumberPicker = memo(function NumberPicker({ selected, onChange, max
           {row.map((n) => {
             const on = selected.includes(n);
             // 다 고른 뒤에는 고르지 않은 칸을 흐리게 해 더 못 누른다는 걸 보여준다.
-            const dimmed = full && !on;
+            const out = crossed.includes(n);
+            const dimmed = !on && !out && (faded.includes(n) || (full && !onPressNumber));
             return (
               <Pressable
                 key={n}
                 onPress={() => toggle(n)}
                 accessibilityRole="button"
-                accessibilityLabel={`${n}번`}
-                accessibilityState={{ selected: on, disabled: dimmed }}
+                accessibilityLabel={out ? `${n}번 뺌` : `${n}번`}
+                accessibilityState={{ selected: on, disabled: dimmed && !onPressNumber }}
                 style={[
                   styles.cell,
                   { width: size, height: size, borderRadius: size / 2 },
                   on && { backgroundColor: ballColor(n), borderColor: ballColor(n) },
+                  out && styles.cellOut,
                   dimmed && styles.cellDimmed,
                 ]}
               >
-                <Text style={[styles.text, on && styles.textOn, dimmed && styles.textDimmed]}>{n}</Text>
+                <Text style={[styles.text, on && styles.textOn, out && styles.textOut, dimmed && styles.textDimmed]}>{n}</Text>
               </Pressable>
             );
           })}
@@ -94,8 +115,10 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: "#FFFFFF",
   },
+  cellOut: { backgroundColor: colors.border },
   cellDimmed: { opacity: 0.35 },
   text: { fontSize: 15, fontWeight: "700", color: colors.textPrimary },
   textOn: { color: "#FFFFFF" },
+  textOut: { color: colors.textMuted, textDecorationLine: "line-through" },
   textDimmed: { color: colors.textSecondary },
 });

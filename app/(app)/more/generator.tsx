@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, ScrollView, View, Text, Pressable, StyleSheet, Share } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { LottoBall } from "@/components/LottoBall";
 import { colors, spacing, radius, cardShadow } from "@/constants/theme";
@@ -71,6 +72,7 @@ const MODES: readonly { id: Mode; label: string }[] = [
 ];
 
 export default function GeneratorScreen() {
+  const router = useRouter();
   const { breakpoint } = useResponsive();
   // 제스처바가 있는 기기에서는 마지막 줄이 그 뒤로 들어가 안 읽힌다.
   const insets = useSafeAreaInsets();
@@ -98,6 +100,10 @@ export default function GeneratorScreen() {
           );
         })}
       </View>
+
+      <Pressable onPress={() => router.push("/ticket-entry")} accessibilityRole="button" hitSlop={8}>
+        <Text style={styles.manualLink}>✍️ 번호 6개를 내가 직접 고르기 ›</Text>
+      </Pressable>
 
       {mode === "band" && <BandSection drawNo={drawNo} breakpoint={breakpoint} />}
       {mode === "analysis" && <AnalysisSection drawNo={drawNo} breakpoint={breakpoint} />}
@@ -742,6 +748,7 @@ const styles = StyleSheet.create({
   bandMeta: { fontSize: 11, color: colors.textMuted, marginLeft: 38 },
   letter: { width: 22, fontSize: 15, fontWeight: "700", color: colors.textSecondary },
   balls: { flexDirection: "row", flexWrap: "wrap", gap: 6, flex: 1 },
+  manualLink: { fontSize: 13, color: colors.primary, fontWeight: "600" },
   disclaimer: {
     fontSize: 12,
     lineHeight: 18,

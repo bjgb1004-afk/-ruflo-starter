@@ -121,6 +121,13 @@ export default function ReportScreen() {
           >
             <Text style={styles.ctaText}>이번 주 번호 뽑으러 가기</Text>
           </Pressable>
+          <Pressable
+            style={styles.secondary}
+            onPress={() => router.push("/more/exclude")}
+            accessibilityRole="button"
+          >
+            <Text style={styles.secondaryText}>이걸 보고 번호 추리기</Text>
+          </Pressable>
         </>
       )}
     </ScrollView>

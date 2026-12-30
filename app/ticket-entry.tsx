@@ -42,13 +42,12 @@ export default function TicketEntryScreen() {
   );
 
   const save = useCallback(async () => {
-    // 직접 입력은 실제로 산 용지를 손으로 옮겨 적는 경로라 purchased=true다.
+    // 번호만 저장한다. 산 것은 용지의 QR을 찍을 때 같은 줄이 구매로 바뀐다(addTickets의 승격).
     await saveGamesToVault({
       drawNo,
       games: [selected],
       source: "ticket-entry",
-      purchased: true,
-      purchaseType: "수동",
+      purchased: false,
       buttons: [{ text: "계속 입력" }, { text: "보관함 열기", onPress: () => router.replace("/mylotto") }],
     });
     setSelected([]);
@@ -116,7 +115,8 @@ export default function TicketEntryScreen() {
       </Pressable>
 
       <Text style={styles.disclaimer}>
-        직접 적어둔 번호도 추첨 후 자동으로 맞춰봐 드려요.
+        적어둔 번호도 추첨 후 자동으로 맞춰봐 드려요. 이 번호로 복권을 샀다면 용지의 QR을 찍어주세요. 산 복권으로
+        바뀌어요.
       </Text>
     </ScrollView>
   );

@@ -1,11 +1,14 @@
 import { seededRng } from "@/features/backtest/engine";
 import { KOREA_LOTTO_6_45, type LottoDraw } from "@/features/backtest/types";
+import { countPassingCombinations } from "@/features/backtest/pascal";
 import { passesFilters } from "@/features/backtest/recipes";
 import {
   SECTORS,
   buildPool,
   conditionFilters,
+  countRemaining,
   pickGames,
+  toggleNumber,
   type ExcludeConditions,
 } from "./excludePicker";
 
@@ -22,8 +25,11 @@ const DRAWS: LottoDraw[] = [
 const NONE: ExcludeConditions = {
   recentDraws: 0,
   excludedSectors: [],
+  excludedEndings: [],
   oddEven: null,
   sumRange: null,
+  excluded: [],
+  fixed: [],
 };
 
 describe("buildPool", () => {
@@ -60,6 +66,13 @@ describe("buildPool", () => {
     // 나머지 두 회차(11~16, 21~26)가 각각 여섯 개씩 더 빠진다.
     const pool = buildPool(DRAWS, { ...NONE, recentDraws: 99, excludedSectors: ["1~10"] });
     expect(pool).toHaveLength(45 - 10 - 6 - 6);
+  });
+
+  it("고른 끝수를 뺀다", () => {
+    const pool = buildPool(DRAWS, { ...NONE, excludedEndings: [3, 0] });
+    // 끝수 3은 다섯 개(3·13·23·33·43), 끝수 0은 네 개(10·20·30·40)다.
+    expect(pool).toHaveLength(45 - 5 - 4);
+    for (const n of [3, 43, 10, 40]) expect(pool).not.toContain(n);
   });
 
   it("오름차순으로 준다", () => {
@@ -115,6 +128,53 @@ describe("pickGames", () => {
   it("오름차순으로 정렬해 준다", () => {
     const games = pickGames(buildPool(DRAWS, NONE), {}, 3, seededRng("f"));
     for (const g of games) expect(g).toEqual([...g].sort((a, b) => a - b));
+  });
+});
+
+describe("번호판", () => {
+  it("뺀 번호는 빠지고, 꼭 넣을 번호는 구간을 빼도 남는다", () => {
+    const pool = buildPool(DRAWS, { ...NONE, excludedSectors: ["1~10"], excluded: [45], fixed: [7] });
+    expect(pool).toHaveLength(45 - 10 - 1 + 1);
+    expect(pool).toContain(7);
+    expect(pool).not.toContain(45);
+  });
+
+  it("꼭 넣을 번호가 모든 게임에 들어가고 남은 조합 수와 실제 개수가 같다", () => {
+    const pool = [3, 8, 11, 14, 20, 25, 31, 36, 40, 45];
+    const fixed = [8, 31];
+    expect(countRemaining(pool, {}, fixed)).toBe(70); // C(8, 4)
+    const filters = conditionFilters({ ...NONE, oddEven: [3, 3], sumRange: [100, 140] });
+    const games = pickGames(pool, filters, 1000, seededRng("fix"), fixed);
+    for (const g of games) {
+      expect(g).toHaveLength(6);
+      expect(g).toEqual(expect.arrayContaining(fixed));
+      expect(passesFilters(g, RULE, filters)).toBe(true);
+    }
+    expect(games.length).toBeGreaterThan(0);
+    expect(games).toHaveLength(countRemaining(pool, filters, fixed));
+  });
+
+  it("꼭 넣을 번호가 없으면 하나씩 다 세어본 값과 같다", () => {
+    const pool = buildPool(DRAWS, { ...NONE, excludedSectors: ["1~10", "11~20", "41~45"] });
+    const filters = conditionFilters({ ...NONE, oddEven: [2, 4] });
+    expect(countRemaining(pool, filters, [])).toBe(countPassingCombinations(pool, RULE, filters));
+  });
+
+  it("꼭 넣을 번호만으로 조건을 넘으면 0이다", () => {
+    expect(countRemaining(buildPool(DRAWS, NONE), { sumRange: [21, 99] }, [44, 45, 43])).toBe(0);
+    expect(countRemaining(buildPool(DRAWS, NONE), { oddEven: [[0, 6]] }, [7])).toBe(0);
+  });
+
+  it("누르면 켜지고 다시 누르면 꺼지며, 두 칸에 동시에 있지 않다", () => {
+    const off = toggleNumber({ excluded: [], fixed: [7] }, 7, "exclude");
+    expect(off).toEqual({ excluded: [7], fixed: [] });
+    expect(toggleNumber(off, 7, "exclude")).toEqual({ excluded: [], fixed: [] });
+    expect(toggleNumber(off, 7, "fix")).toEqual({ excluded: [], fixed: [7] });
+  });
+
+  it("꼭 넣을 번호는 5개까지다", () => {
+    const full = { excluded: [9], fixed: [1, 2, 3, 4, 5] };
+    expect(toggleNumber(full, 9, "fix")).toEqual(full);
   });
 });
 

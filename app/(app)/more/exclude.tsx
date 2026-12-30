@@ -1,12 +1,14 @@
 import { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { LottoBall } from "@/components/LottoBall";
+import { NumberPicker } from "@/components/NumberPicker";
 import { colors, spacing, radius, cardShadow } from "@/constants/theme";
 import { useResponsive, getResponsiveFontSize } from "@/utils/responsive";
 import { getDrawsForBacktest } from "@/features/backtest/api/backtestDrawsApi";
-import { countCombinationsByShape, totalCombinations } from "@/features/backtest/pascal";
+import { totalCombinations } from "@/features/backtest/pascal";
 import { KOREA_LOTTO_6_45 } from "@/features/backtest/types";
 import { upcomingDrawNo } from "@/features/generator/geniusGenerator";
 import { GeneratorActions } from "@/features/generator/components/GeneratorActions";
@@ -16,10 +18,13 @@ import { useDrawGate } from "@/features/generator/useDrawGate";
 import { useGamePicks } from "@/features/generator/useGamePicks";
 import { saveGamesToVault } from "@/features/mylotto/saveGames";
 import {
+  MAX_FIXED,
   SECTORS,
   buildPool,
   conditionFilters,
+  countRemaining,
   pickGames,
+  toggleNumber,
   type ExcludeConditions,
 } from "@/features/exclude/excludePicker";
 import { logEvent } from "@/lib/analytics";
@@ -29,8 +34,8 @@ import { INSTALL_LINK_LINE } from "@/lib/appStoreLink";
 //
 // 이 화면의 핵심은 **남은 조합 수**다. 조건을 조일 때마다 숫자가 줄어드는 게 눈에 보이고,
 // 너무 많이 빼면 0이 되는 것까지 정직하게 보여준다. 그 숫자는 추정이 아니라 정확한 값이다 -
-// countCombinationsByShape가 814만 개를 다 만들지 않고 파스칼 삼각형식으로 세고, 우리가 쓰는
-// 네 조건(제외 둘 + 홀짝 + 합계)은 마침 그 셈으로 정확히 표현되는 것들이다.
+// countRemaining이 814만 개를 다 만들지 않고 파스칼 삼각형식으로 세고, 우리가 쓰는
+// 조건(번호·구간·최근 제외, 꼭 넣기, 홀짝, 합계)은 마침 그 셈으로 정확히 표현되는 것들이다.
 //
 // 가중치는 없다. 2026-11-18에 지운 "번호 분석실"이 어려웠던 건 가중치 8종을 돌리게 한 것
 // 때문이었다. 여기서는 유저가 뺀 것만 빠지고, 남은 것 안에서는 전부 똑같이 뽑힌다.
@@ -74,7 +79,15 @@ const SUM_OPTIONS: readonly { label: string; value: readonly [number, number] | 
   { label: "180 초과", value: [181, 255] },
 ];
 
+const ENDINGS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0];
+
+const BOARD_MODES = [
+  { id: "exclude", label: "뺄 번호" },
+  { id: "fix", label: "꼭 넣을 번호" },
+] as const;
+
 export default function ExcludeScreen() {
+  const router = useRouter();
   const { breakpoint } = useResponsive();
   const insets = useSafeAreaInsets();
   const drawNo = useMemo(() => upcomingDrawNo(), []);
@@ -92,9 +105,13 @@ export default function ExcludeScreen() {
   const [conditions, setConditions] = useState<ExcludeConditions>({
     recentDraws: 0,
     excludedSectors: [],
+    excludedEndings: [],
     oddEven: null,
     sumRange: null,
+    excluded: [],
+    fixed: [],
   });
+  const [boardMode, setBoardMode] = useState<"exclude" | "fix">("exclude");
   const [games, setGames] = useState<number[][]>([]);
   // 조건이 아주 좁아 마지막 뽑기에서 5게임을 못 채웠다. 더 눌러도 나올 게 없다.
   const [ranDry, setRanDry] = useState(false);
@@ -107,8 +124,8 @@ export default function ExcludeScreen() {
   const filters = useMemo(() => conditionFilters(conditions), [conditions]);
   // 조건을 만질 때마다 다시 센다. 풀이 커도 즉시 끝나는 셈이라 부담이 없다.
   const remaining = useMemo(
-    () => (draws ? countCombinationsByShape(RULE, filters, pool) : 0),
-    [draws, filters, pool],
+    () => (draws ? countRemaining(pool, filters, conditions.fixed) : 0),
+    [draws, filters, pool, conditions.fixed],
   );
 
   // 조건이 바뀌면 이미 뽑아둔 번호는 그 조건으로 뽑은 게 아니다 - 지워서 섞이지 않게 한다.
@@ -117,6 +134,17 @@ export default function ExcludeScreen() {
     setRanDry(false);
     setConditions((c) => ({ ...c, ...patch }));
   }, []);
+
+  // 최근 회차·구간 조건 때문에 이미 빠진 번호. 번호판에서 흐리게 보여준다.
+  const faded = useMemo(
+    () => (draws ? Array.from({ length: 45 }, (_, i) => i + 1).filter((n) => !pool.includes(n)) : []),
+    [draws, pool],
+  );
+
+  const pressNumber = useCallback(
+    (n: number) => update(toggleNumber(conditions, n, boardMode)),
+    [update, conditions, boardMode],
+  );
 
   const toggleSector = useCallback((label: string) => {
     setGames([]);
@@ -133,7 +161,7 @@ export default function ExcludeScreen() {
   // 한 번 누른 것으로 사라졌다. 겹친 게 나올 수 있어 넉넉히 뽑아 거른다.
   const pick = useCallback(() => {
     const seen = new Set(games.map((g) => g.join(",")));
-    const fresh = pickGames(pool, filters, games.length + GAMES_PER_PICK, Math.random)
+    const fresh = pickGames(pool, filters, games.length + GAMES_PER_PICK, Math.random, conditions.fixed)
       .filter((g) => !seen.has(g.join(",")))
       .slice(0, GAMES_PER_PICK);
     setRanDry(fresh.length < GAMES_PER_PICK);
@@ -141,7 +169,7 @@ export default function ExcludeScreen() {
     setGames([...games, ...fresh]);
     recordGeneratedTickets(EXCLUDE_SOURCE, drawNo, fresh);
     logEvent("number_generate", { source: EXCLUDE_SOURCE, game_count: fresh.length });
-  }, [games, pool, filters, drawNo]);
+  }, [games, pool, filters, drawNo, conditions.fixed]);
 
   // 뽑을 수 있는 조합을 이미 다 보여줬으면 광고를 보여주고 빈손으로 끝내면 안 된다.
   const exhausted = games.length > 0 && (ranDry || games.length >= remaining);
@@ -170,6 +198,9 @@ export default function ExcludeScreen() {
         <Text style={styles.subtitle}>
           쓰기 싫은 번호를 빼고, 남은 것 안에서만 뽑아요. 남은 것끼리는 전부 똑같이 뽑혀요.
         </Text>
+        <Pressable onPress={() => router.push("/ticket-entry")} accessibilityRole="button" hitSlop={8}>
+          <Text style={styles.link}>✍️ 번호 6개를 내가 직접 고르기 ›</Text>
+        </Pressable>
       </View>
 
       {isLoading && <ActivityIndicator style={styles.spinner} color={colors.primary} />}
@@ -179,6 +210,30 @@ export default function ExcludeScreen() {
 
       {draws && (
         <>
+          <View style={styles.card}>
+            <Text style={styles.cardLabel}>번호 직접 누르기</Text>
+            <ChipRow
+              options={BOARD_MODES.map((m) => ({ label: m.label, selected: m.id === boardMode }))}
+              onPress={(i) => setBoardMode(BOARD_MODES[i].id)}
+            />
+            <Text style={styles.boardHint}>
+              {boardMode === "exclude"
+                ? `누른 번호는 안 나와요 · 뺀 번호 ${conditions.excluded.length}개`
+                : `누른 번호는 모든 게임에 들어가요 · ${conditions.fixed.length} / ${MAX_FIXED}개`}
+            </Text>
+            <NumberPicker
+              selected={conditions.fixed}
+              crossed={conditions.excluded}
+              faded={faded}
+              onPressNumber={pressNumber}
+            />
+            {conditions.excluded.length + conditions.fixed.length > 0 && (
+              <Pressable onPress={() => update({ excluded: [], fixed: [] })} accessibilityRole="button" hitSlop={8}>
+                <Text style={styles.link}>번호판 지우기</Text>
+              </Pressable>
+            )}
+          </View>
+
           <View style={styles.card}>
             <Text style={styles.cardLabel}>최근 나온 번호 빼기</Text>
             <ChipRow
@@ -200,6 +255,22 @@ export default function ExcludeScreen() {
               onPress={(i) => toggleSector(SECTORS[i].label)}
             />
             <Text style={styles.note}>누른 구간이 빠져요.</Text>
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.cardLabel}>끝수 빼기</Text>
+            <ChipRow
+              options={ENDINGS.map((e) => ({
+                label: `${e}끝`,
+                selected: conditions.excludedEndings.includes(e),
+              }))}
+              onPress={(i) => {
+                const e = ENDINGS[i];
+                const now = conditions.excludedEndings;
+                update({ excludedEndings: now.includes(e) ? now.filter((x) => x !== e) : [...now, e] });
+              }}
+            />
+            <Text style={styles.note}>끝자리가 같은 번호가 한 번에 빠져요. 3끝이면 3, 13, 23, 33, 43이에요.</Text>
           </View>
 
           <View style={styles.card}>
@@ -332,6 +403,8 @@ const styles = StyleSheet.create({
   },
   cardLabel: { fontSize: 13, fontWeight: "700", color: colors.textPrimary },
   note: { fontSize: 11, color: colors.textMuted, marginTop: spacing.xs },
+  link: { fontSize: 13, color: colors.primary, fontWeight: "600", marginTop: spacing.xs },
+  boardHint: { fontSize: 12, color: colors.textSecondary, marginVertical: spacing.xs },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: spacing.xs },
   chip: {
     paddingVertical: 8,

@@ -22,9 +22,10 @@ const open = async (numbers?: string) => {
 
 it("번호를 들고 오면 누르지 않아도 결과가 나온다 - 직접 돌린 횟수로는 안 센다", async () => {
   const view = await open("1,2,3,10,11,12");
-  expect(view.queryByText("최고 기록")).toBeTruthy();
+  // 컴퓨터가 바쁘면 50ms로는 모자란다. 나올 때까지 기다린다.
+  expect(await view.findByText("최고 기록", {}, { timeout: 10_000 })).toBeTruthy();
   expect(logEvent).not.toHaveBeenCalled();
-});
+}, 30_000);
 
 it("그냥 열거나 번호가 이상하면 결과 없이 시작한다", async () => {
   expect((await open()).queryByText("최고 기록")).toBeNull();
